@@ -12,3 +12,8 @@ temp_images/
 
 # Credenciais de WiFi/serviços (ver secrets.example.h)
 src/common/secrets.h
+
+# Configs locais do clangd (caminhos absolutos da maquina)
+.clangd
+.cache/
+.vscode/settings.json
