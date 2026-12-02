@@ -214,10 +214,14 @@ int16_t loraInit() {
   // MODO DE TESTE: LoRa cru nos mesmos parâmetros do receptor Heltec.
   int16_t state = radio.begin(LORATEST_FREQ, LORATEST_BW, LORATEST_SF,
                               LORATEST_CR, LORATEST_SYNC, LORATEST_TXPOWER,
-                              LORATEST_PREAMBLE);
+                              LORATEST_PREAMBLE, LORA_TCXO_V);
 #else
-  int16_t state = radio.begin();
+  // Frequência/SF/BW/sync são reconfigurados pelo LoRaWANNode; o que importa
+  // aqui é a tensão do TCXO (último parâmetro).
+  int16_t state = radio.begin(915.0, 125.0, 9, 7, RADIOLIB_SX126X_SYNC_WORD_PRIVATE,
+                              10, 8, LORA_TCXO_V);
 #endif
+  Serial.printf("[LoRaWAN] radio.begin TCXO %.1f V: %d\n", LORA_TCXO_V, state);
   return state;
 }
 

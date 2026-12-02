@@ -16,6 +16,11 @@
 #define LORA_BUSY      13
 #define LORA_DIO1      45
 
+// Tensão do TCXO do SX1262 (alimentado pelo DIO3). A RadioLib usa 1.6 V por
+// padrão; o firmware Meshtastic do T-Deck usa 1.8 V (SX126X_DIO3_TCXO_VOLTAGE).
+// Com 1.6 V o 1º join após o boot costumava perder o join accept.
+#define LORA_TCXO_V    1.8f
+
 // Intervalo entre trocas de sub-banda (ms).
 #define SCAN_INTERVAL_MS  20000UL
 
