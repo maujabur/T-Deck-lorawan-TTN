@@ -176,7 +176,7 @@ void setup() {
   int16_t st = radio.begin(HELTEC_RADIO_FREQ, HELTEC_RADIO_BW,
                            HELTEC_RADIO_SF, HELTEC_RADIO_CR,
                            HELTEC_RADIO_SYNC, HELTEC_RADIO_TXPOWER,
-                           HELTEC_RADIO_PREAMBLE);
+                           HELTEC_RADIO_PREAMBLE, HELTEC_LORA_TCXO_V);
   if (st != RADIOLIB_ERR_NONE) {
     Serial.printf("[GW] radio.begin falhou: %d\n", st);
     drawScreen("ERRO radio");

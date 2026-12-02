@@ -287,7 +287,11 @@ void setup() {
     state = NodeState::NO_CREDS;
   } else {
     SPI.begin(HELTEC_LORA_SCK, HELTEC_LORA_MISO, HELTEC_LORA_MOSI, HELTEC_LORA_NSS);
-    int16_t st = radio.begin();
+    // Frequência/SF/BW/sync são reconfigurados pelo LoRaWANNode; o que
+    // importa aqui é a tensão do TCXO (último parâmetro).
+    int16_t st = radio.begin(915.0, 125.0, 9, 7, RADIOLIB_SX126X_SYNC_WORD_PRIVATE,
+                             10, 8, HELTEC_LORA_TCXO_V);
+    Serial.printf("[Heltec-Algar] radio.begin TCXO %.1f V: %d\n", HELTEC_LORA_TCXO_V, st);
     if (st != RADIOLIB_ERR_NONE) {
       Serial.printf("[Heltec-Algar] radio.begin falhou: %d\n", st);
       lastCode = st;

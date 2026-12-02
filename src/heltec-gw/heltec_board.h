@@ -16,6 +16,12 @@
 #define HELTEC_LORA_MISO   11
 #define HELTEC_LORA_MOSI   10
 
+// Tensão do TCXO do SX1262, alimentado pelo DIO3. A RadioLib usa 1.6 V por
+// padrão; relatos de uso do Heltec V3 com a RadioLib indicam 1.8 V. Com 1.8 V
+// o heltec-algar passou a fazer o join já na 1ª tentativa após o boot (antes
+// perdia o join accept). Não mudou o desempenho de TX (ver teste de antenas).
+#define HELTEC_LORA_TCXO_V 1.8f
+
 // ---- OLED SSD1306 (I2C) ----
 #define HELTEC_OLED_SDA    17
 #define HELTEC_OLED_SCL    18
