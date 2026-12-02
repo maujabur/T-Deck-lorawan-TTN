@@ -17,3 +17,6 @@ src/common/secrets.h
 .clangd
 .cache/
 .vscode/settings.json
+
+# Rascunhos e documentos locais (PDFs, CSVs de ativacao com chaves)
+tmp/

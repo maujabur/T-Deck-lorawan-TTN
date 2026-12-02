@@ -19,3 +19,33 @@
 // Write API Key do seu canal (Channel -> API Keys -> Write API Key).
 #define THINGSPEAK_WRITE_KEY   "SUA_WRITE_API_KEY_AQUI"
 #define THINGSPEAK_CHANNEL_ID  0
+
+// ---- LoRaWAN (OTAA) ----
+// Credenciais do dispositivo na rede (TTN, Algar/Everynet, ...).
+// Formato: DevEUI/JoinEUI como uint64, AppKey como 16 bytes (MSB first).
+// Cada rede/dispositivo tem as suas; NAO reutilize chaves entre redes.
+#define LORAWAN_JOIN_EUI  0x0000000000000000ULL
+#define LORAWAN_DEV_EUI   0x0000000000000000ULL
+#define LORAWAN_APP_KEY   { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, \
+                            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }
+
+// Sub-banda AU915 (1..8). 0 = scanner: alterna FSB2<->FSB1 ate dar join.
+// Para a rede da operadora, use a sub-banda informada por ela.
+#define LORAWAN_SUBBAND   0
+
+// ---- LoRaWAN: rede Algar (Everynet) ----
+// Usadas pelos environments *-algar (flag NETWORK_ALGAR). Cada dispositivo
+// tem o seu DevEUI/AppKey, cadastrados na plataforma da Algar.
+// Os valores zerados abaixo fazem o firmware parar com aviso no serial.
+#define ALGAR_LORAWAN_SUBBAND   0   // 1..8 conforme a Algar; 0 = scanner FSB2<->FSB1
+
+// Cada dispositivo usa o JoinEUI, DevEUI e AppKey EXATAMENTE como cadastrados no portal.
+#define ALGAR_TDECK_JOIN_EUI    0x0000000000000000ULL
+#define ALGAR_TDECK_DEV_EUI     0x0000000000000000ULL
+#define ALGAR_TDECK_APP_KEY     { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, \
+                                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }
+
+#define ALGAR_HELTEC_JOIN_EUI   0x0000000000000000ULL
+#define ALGAR_HELTEC_DEV_EUI    0x0000000000000000ULL
+#define ALGAR_HELTEC_APP_KEY    { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, \
+                                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }

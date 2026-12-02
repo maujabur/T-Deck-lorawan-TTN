@@ -2,6 +2,32 @@
 #include "app_state.h"
 #include "board.h"
 #include "screen_ui.h"
+#include "secrets.h"            // credenciais LoRaWAN (TTN ou Algar)
+#include <Preferences.h>        // antes do header abaixo (LDF do PlatformIO)
+#include "lorawan_nonces.h"     // DevNonce persistente na flash (NVS)
+
+// Seleção da rede em tempo de build: NETWORK_ALGAR (env t-deck-algar) usa as
+// credenciais ALGAR_*; sem a flag, usa as da TTN (LORAWAN_*).
+#ifdef NETWORK_ALGAR
+  #if !defined(ALGAR_TDECK_DEV_EUI) || !defined(ALGAR_TDECK_APP_KEY) || \
+      !defined(ALGAR_TDECK_JOIN_EUI) || !defined(ALGAR_LORAWAN_SUBBAND)
+    #error "secrets.h sem os campos ALGAR_* (veja secrets.example.h)"
+  #endif
+  #define NET_NAME      "Algar"
+  #define NET_JOIN_EUI  ALGAR_TDECK_JOIN_EUI
+  #define NET_DEV_EUI   ALGAR_TDECK_DEV_EUI
+  #define NET_APP_KEY   ALGAR_TDECK_APP_KEY
+  #define NET_SUBBAND   ALGAR_LORAWAN_SUBBAND
+#else
+  #ifndef LORAWAN_SUBBAND       // secrets.h antigo sem o campo: mantém o scanner
+  #define LORAWAN_SUBBAND 0
+  #endif
+  #define NET_NAME      "TTN"
+  #define NET_JOIN_EUI  LORAWAN_JOIN_EUI
+  #define NET_DEV_EUI   LORAWAN_DEV_EUI
+  #define NET_APP_KEY   LORAWAN_APP_KEY
+  #define NET_SUBBAND   LORAWAN_SUBBAND
+#endif
 #include <SPI.h>
 #include <math.h>
 
@@ -43,13 +69,10 @@ static void rebuildNode(uint8_t subBand) {
   node = new LoRaWANNode(&radio, &AU915, subBand);
 }
 
-// ---- Credenciais TTN (preencha com as SUAS chaves) ----
-static uint64_t joinEUI = 0x0000000000000000ULL;
-static uint64_t devEUI  = 0x70B3D57ED0079A4CULL;
-static uint8_t  appKey[] = {
-  0x34, 0x06, 0x42, 0x8A, 0x92, 0x55, 0xCD, 0x5D,
-  0x84, 0xD0, 0x15, 0xAE, 0xF7, 0x95, 0xAB, 0xD1
-};
+// ---- Credenciais LoRaWAN (definidas em src/common/secrets.h, nao versionado) ----
+static uint64_t joinEUI = NET_JOIN_EUI;
+static uint64_t devEUI  = NET_DEV_EUI;
+static uint8_t  appKey[] = NET_APP_KEY;
 // Em LoRaWAN 1.0.x o nwkKey é o mesmo appKey. Mantemos separado por clareza.
 static uint8_t* nwkKey = appKey;
 
@@ -286,7 +309,21 @@ void loraTask(void* pvParameters) {
 
   // Obs.: a checagem de rádio ausente é feita no main.cpp via loraInit();
   // se o rádio não subiu, esta Task nem chega a ser criada.
-  uint8_t  subBand  = 2;   // começa pela FSB 2 (padrão Brasil/AU915)
+  // NET_SUBBAND (secrets.h): 1..8 = sub-banda fixa; 0 = scanner que
+  // alterna FSB2<->FSB1 (começando pela 2, padrão TTN Brasil).
+  static_assert(NET_SUBBAND >= 0 && NET_SUBBAND <= 8,
+                "sub-banda LoRaWAN deve estar entre 0 e 8");
+  const bool fixedSubBand = (NET_SUBBAND != 0);
+  uint8_t  subBand  = fixedSubBand ? NET_SUBBAND : 2;
+
+#ifdef NETWORK_ALGAR
+  // Credenciais ainda zeradas: não adianta tentar join (e gastaria cota).
+  if (devEUI == 0) {
+    Serial.println("[LoRaWAN] ALGAR_TDECK_DEV_EUI nao preenchido em secrets.h");
+    publishPhase(LoRaWANPhase::RADIO_ERROR, subBand, -1, 0);
+    for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
+  }
+#endif
   uint32_t attempts = 0;
 
   for (;;) {
@@ -294,9 +331,17 @@ void loraTask(void* pvParameters) {
     publishPhase(LoRaWANPhase::SCANNING, subBand, 0, attempts);
     Serial.printf("[LoRaWAN] Join na FSB %u (tentativa %u)\n", subBand, attempts);
 
-    // (Re)cria o nó na sub-banda atual e injeta as credenciais.
-    rebuildNode(subBand);
-    node->beginOTAA(joinEUI, devEUI, nwkKey, appKey);
+    // (Re)cria o nó SÓ quando a sub-banda muda. beginOTAA() zera o DevNonce
+    // da RadioLib 6.6; recriar a cada tentativa repetia sempre DevNonce=0, e
+    // redes LoRaWAN 1.0.4 (Everynet) descartam join request com DevNonce já
+    // usado (anti-replay). Mantendo o nó, cada tentativa usa DevNonce+1.
+    static uint8_t builtSubBand = 0;
+    if (node == nullptr || builtSubBand != subBand) {
+      rebuildNode(subBand);
+      node->beginOTAA(joinEUI, devEUI, nwkKey, appKey);
+      lwNoncesRestore(*node, devEUI);   // retoma o DevNonce de antes do reinício
+      builtSubBand = subBand;
+    }
 
     // activateOTAA é bloqueante (janelas RX) e usa o barramento SPI, que é
     // compartilhado com o display. Travamos o bus durante a transação para
@@ -308,10 +353,11 @@ void loraTask(void* pvParameters) {
       digitalWrite(BOARD_SDCARD_CS, HIGH);  // desseleciona SD
       joinState = node->activateOTAA();
     }
+    lwNoncesSave(*node, devEUI);        // grava o DevNonce já consumido
 
     if (joinState == RADIOLIB_LORAWAN_NEW_SESSION ||
         joinState == RADIOLIB_LORAWAN_SESSION_RESTORED) {
-      Serial.println("[LoRaWAN] Conectado na TTN!");
+      Serial.println("[LoRaWAN] Conectado na rede " NET_NAME "!");
       publishPhase(LoRaWANPhase::JOINED, subBand, joinState, attempts);
 
       // Sucesso: a Task dorme indefinidamente de forma cooperativa.
@@ -321,9 +367,9 @@ void loraTask(void* pvParameters) {
       }
     }
 
-    // Falhou: mostra e rotaciona a sub-banda.
+    // Falhou: mostra e, se não houver sub-banda fixa, rotaciona.
     Serial.printf("[LoRaWAN] Sem join na FSB %u (cod %d)\n", subBand, joinState);
-    subBand = (subBand == 2) ? 1 : 2;
+    if (!fixedSubBand) subBand = (subBand == 2) ? 1 : 2;
     publishPhase(LoRaWANPhase::WAITING, subBand, joinState, attempts);
 
     // Janela de espera de 20s NÃO-BLOQUEANTE: cede a CPU para as outras

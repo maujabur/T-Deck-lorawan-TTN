@@ -18,7 +18,7 @@ enum class LoRaWANPhase : uint8_t {
   BOOT,          // inicializando rádio
   SCANNING,      // transmitindo join-request na sub-banda atual
   WAITING,       // janela de espera de 20s antes da próxima tentativa
-  JOINED,        // conectado com sucesso na TTN
+  JOINED,        // conectado com sucesso na rede (TTN ou Algar)
   RADIO_ERROR    // rádio não inicializou
 };
 

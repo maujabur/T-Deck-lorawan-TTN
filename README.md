@@ -1,5 +1,11 @@
 # T-Deck LoRaWAN TTN + Range Test
 
+> **Em transição: TTN → Algar.** A TTN não cobre a área de interesse, então o
+> projeto está migrando para a rede LoRaWAN da Algar Telecom (Everynet /
+> American Tower). Os environments `t-deck` e `heltec-gw` continuam como
+> ferramentas de bancada/TTN; os novos `t-deck-algar` e `heltec-algar` usam as
+> credenciais da Algar (ver "Credenciais" e "Rede Algar").
+
 Firmware para o **LilyGO T-Deck** (ESP32-S3 + SX1262 + ST7789 + GPS ATGM336H)
 com um companheiro **Heltec WiFi LoRa 32 V3** usado como receptor/gateway de
 bancada. O projeto reúne, no mesmo repositório, vários firmwares selecionáveis
@@ -26,6 +32,7 @@ src/
   t-deck/      Firmware do T-Deck (scanner LoRaWAN, GPS, tela, bateria,
                teclado, telemetria, modos de teste)
   heltec-gw/   Firmware do Heltec (receptor LoRa / responde ACK)
+  heltec-algar/ Nó LoRaWAN do Heltec na rede Algar (reusa a pinagem de heltec-gw)
 ```
 
 Cada environment compila apenas a sua pasta (via `build_src_filter`) mais a
@@ -33,15 +40,42 @@ Cada environment compila apenas a sua pasta (via `build_src_filter`) mais a
 
 ## Credenciais (secrets.h)
 
-As credenciais de WiFi e a chave do ThingSpeak **não** são versionadas.
-Copie o template e preencha:
+As credenciais de WiFi, a chave do ThingSpeak e as chaves LoRaWAN **não** são
+versionadas. Copie o template e preencha:
 
 ```
 cp src/common/secrets.example.h src/common/secrets.h
-# edite src/common/secrets.h com WiFi + ThingSpeak Write API Key
+# edite src/common/secrets.h com WiFi, ThingSpeak e LoRaWAN
 ```
 
 O `secrets.h` está no `.gitignore`.
+
+Campos LoRaWAN (OTAA) usados pelo scanner do T-Deck:
+
+| Macro | Conteúdo |
+|-------|----------|
+| `LORAWAN_JOIN_EUI` | JoinEUI/AppEUI (uint64) |
+| `LORAWAN_DEV_EUI` | DevEUI (uint64) |
+| `LORAWAN_APP_KEY` | AppKey, 16 bytes (MSB first) |
+| `LORAWAN_SUBBAND` | Sub-banda AU915: `1`..`8` fixa; `0` = scanner que alterna FSB2↔FSB1 até dar join |
+
+Se o seu `secrets.h` for antigo e não tiver `LORAWAN_SUBBAND`, o firmware
+assume `0`. Esses campos (`LORAWAN_*`) são da **TTN**.
+
+### Rede Algar
+
+Os environments `*-algar` leem campos próprios, um DevEUI/AppKey por
+dispositivo (cadastrados na plataforma da Algar):
+
+| Macro | Conteúdo |
+|-------|----------|
+| `ALGAR_LORAWAN_SUBBAND` | Sub-banda informada pela Algar (`0` = descobrir) |
+| `ALGAR_TDECK_JOIN_EUI` / `ALGAR_TDECK_DEV_EUI` / `ALGAR_TDECK_APP_KEY` | Credenciais do T-Deck |
+| `ALGAR_HELTEC_JOIN_EUI` / `ALGAR_HELTEC_DEV_EUI` / `ALGAR_HELTEC_APP_KEY` | Credenciais do Heltec |
+
+Enquanto o DevEUI estiver zerado, o firmware avisa no serial e não tenta
+join (para não gastar a cota de uplinks do plano). Se faltarem os campos
+`ALGAR_*` no `secrets.h`, o build falha com uma mensagem indicando o template.
 
 ## Environments / modos
 
@@ -55,6 +89,11 @@ Compilar e enviar com `pio run -e <env> -t upload`.
 | `t-deck-rangetest-wifi` | T-Deck  | Range test + telemetria WiFi para o ThingSpeak |
 | `t-deck-kbtest`         | T-Deck  | Teste do teclado I2C + trackball (serial/tela) |
 | `heltec-gw`             | Heltec  | Receptor LoRa: responde ACK aos PINGs do T-Deck |
+| `t-deck-algar`          | T-Deck  | Igual ao `t-deck`, mas com as credenciais da **Algar** (`NETWORK_ALGAR`) |
+| `heltec-algar`          | Heltec  | Nó LoRaWAN na **Algar** (esqueleto: só join OTAA por enquanto) |
+
+Os scanners (`t-deck` e `t-deck-algar`) alternam FSB2↔FSB1 enquanto
+`*_SUBBAND = 0`; com sub-banda fixa (1..8) não alternam.
 
 ### Uso típico do range test
 

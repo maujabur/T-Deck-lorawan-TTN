@@ -79,7 +79,11 @@ static uint16_t phaseColor(LoRaWANPhase p) {
 
 static const char* phaseText(LoRaWANPhase p) {
   switch (p) {
+#ifdef NETWORK_ALGAR
+    case LoRaWANPhase::JOINED:      return "CONECTADO NA ALGAR!";
+#else
     case LoRaWANPhase::JOINED:      return "CONECTADO NA TTN!";
+#endif
     case LoRaWANPhase::SCANNING:    return "Transmitindo Join...";
     case LoRaWANPhase::WAITING:     return "Sem resposta. Rotacionando...";
     case LoRaWANPhase::RADIO_ERROR: return "ERRO: Radio nao achado!";
