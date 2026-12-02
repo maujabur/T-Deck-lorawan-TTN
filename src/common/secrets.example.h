@@ -20,6 +20,12 @@
 #define THINGSPEAK_WRITE_KEY   "SUA_WRITE_API_KEY_AQUI"
 #define THINGSPEAK_CHANNEL_ID  0
 
+// Opcional: canal PRÓPRIO para o mapa LoRaWAN (env t-deck-algar-wifi), para
+// não misturar com o range test. Sem estas linhas, o mapa vai para o canal
+// acima, com as linhas marcadas por field8 = 1.
+// #define THINGSPEAK_MAP_WRITE_KEY   "SUA_WRITE_API_KEY_DO_CANAL_DO_MAPA"
+// #define THINGSPEAK_MAP_CHANNEL_ID  0
+
 // ---- LoRaWAN (OTAA) ----
 // Credenciais do dispositivo na rede (TTN, Algar/Everynet, ...).
 // Formato: DevEUI/JoinEUI como uint64, AppKey como 16 bytes (MSB first).

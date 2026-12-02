@@ -5,6 +5,17 @@
 #include <time.h>
 #include "secrets.h"   // WIFI_SSID, WIFI_PASSWORD, THINGSPEAK_WRITE_KEY, THINGSPEAK_CHANNEL_ID
 
+// Canal de destino. O mapa LoRaWAN pode ir para um canal próprio
+// (THINGSPEAK_MAP_* no secrets.h), para não misturar com o range test; sem
+// eles, usa o canal principal (as linhas do mapa vêm marcadas com field8=1).
+#if defined(MAP_TELEMETRY) && defined(THINGSPEAK_MAP_CHANNEL_ID) && defined(THINGSPEAK_MAP_WRITE_KEY)
+  #define TS_CHANNEL_ID  THINGSPEAK_MAP_CHANNEL_ID
+  #define TS_WRITE_KEY   THINGSPEAK_MAP_WRITE_KEY
+#else
+  #define TS_CHANNEL_ID  THINGSPEAK_CHANNEL_ID
+  #define TS_WRITE_KEY   THINGSPEAK_WRITE_KEY
+#endif
+
 // Controle do intervalo mínimo entre bulks (plano gratuito: >= 15s).
 static uint32_t lastPostMs = 0;
 
@@ -92,7 +103,7 @@ uint32_t telemetryBulkFlush(const Measurement* items, uint32_t n) {
   String body;
   body.reserve(n * 160 + 64);
   body += "{\"write_api_key\":\"";
-  body += THINGSPEAK_WRITE_KEY;
+  body += TS_WRITE_KEY;
   body += "\",\"updates\":[";
 
   for (uint32_t i = 0; i < n; i++) {
@@ -100,6 +111,17 @@ uint32_t telemetryBulkFlush(const Measurement* items, uint32_t n) {
     if (i) body += ",";
     body += "{\"created_at\":\"";
     body += isoUtc(m.ts);
+    if (m.kind == 1) {
+      // Mapa LoRaWAN: field5 = fCnt, field6 = sessão, field8 = 1 (marca o
+      // tipo da linha). field1..4 vazios: o aparelho não mede a recepção.
+      body += "\",\"field5\":" + String(m.seq);
+      body += ",\"field6\":"  + String(m.acks);
+      body += ",\"field8\":1";
+      body += ",\"latitude\":"  + String(m.lat, 6);
+      body += ",\"longitude\":" + String(m.lon, 6);
+      body += "}";
+      continue;
+    }
     // RSSI/SNR só têm significado COM ACK. Sem ACK, OMITIMOS field1..4: assim
     // field1 (rssi_ida) fica VAZIO no canal e serve de indicador de "sem sinal"
     // para a web — sem gastar um campo dedicado.
@@ -121,7 +143,7 @@ uint32_t telemetryBulkFlush(const Measurement* items, uint32_t n) {
   body += "]}";
 
   String url = "http://api.thingspeak.com/channels/";
-  url += String((unsigned long)THINGSPEAK_CHANNEL_ID);
+  url += String((unsigned long)TS_CHANNEL_ID);
   url += "/bulk_update.json";
 
   HTTPClient http;

@@ -43,8 +43,9 @@
 #include "range_proto.h"        // protocolo PING/ACK
 #include "measurement_buffer.h" // buffer circular na PSRAM
 #endif
-#ifdef RANGE_TELEMETRY
+#if defined(RANGE_TELEMETRY) || defined(MAP_TELEMETRY)
 #include "telemetry.h"          // upload WiFi -> ThingSpeak (bulk)
+#include "measurement_buffer.h" // buffer circular na PSRAM
 #endif
 
 // ---- Hardware do rádio (privado deste módulo) ----
@@ -127,13 +128,33 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
   bool     havePos    = false;
   double   lastLat = 0, lastLon = 0;
 
+#ifdef MAP_TELEMETRY
+  // Registro local de cada uplink ENVIADO (com posição) -> ThingSpeak pelo
+  // hotspot. Cruzando com o portal (o que CHEGOU), os uplinks que faltam
+  // viram pontos sem cobertura no mapa. Sem internet, fica no buffer.
+  bufferInit();
+  telemetryBegin();   // tenta o WiFi por até ~15 s; se falhar, segue bufferizando
+  // Id da sessão = DevNonce usado neste join (próximo valor - 1). Agrupa os
+  // fCnt de cada sessão, já que o fCnt volta a 0 a cada join.
+  uint32_t sessionId;
+  {
+    uint8_t* nb = node->getBufferNonces();
+    uint16_t next = nb[RADIOLIB_LORAWAN_NONCES_DEV_NONCE] |
+                    ((uint16_t)nb[RADIOLIB_LORAWAN_NONCES_DEV_NONCE + 1] << 8);
+    sessionId = next ? (uint32_t)(next - 1) : 0;
+  }
+  Serial.printf("[MAP] Telemetria ThingSpeak ligada (sessao %lu)\n", (unsigned long)sessionId);
+#endif
+
   for (;;) {
-    bool fix; uint32_t age, sats; double lat, lon; float batt;
+    bool fix; uint32_t age, sats; double lat, lon; float batt; time_t epoch;
     {
       AppStateGuard guard;
       fix  = g_state.gpsFix;     age = g_state.gpsAgeMs;  sats = g_state.satellites;
       lat  = g_state.latitude;   lon = g_state.longitude; batt = g_state.battVolts;
+      epoch = g_state.gpsEpoch;
     }
+    (void)epoch;
     bool fresh = fix && age < CFG_MAP_GPS_MAX_AGE_MS;
     uint32_t now   = millis();
     uint32_t since = sentAny ? (now - lastSentMs) : UINT32_MAX;
@@ -192,7 +213,45 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
         g_state.mapLastFix  = fresh;
         g_state.dirty       = true;
       }
+#ifdef MAP_TELEMETRY
+      // Só registra o que foi de fato transmitido e tem posição + hora do GPS
+      // (o bulk-update do ThingSpeak precisa do horário absoluto).
+      if (ok && fresh && epoch > 0) {
+        Measurement m;
+        m.kind = 1;
+        m.ts = epoch;
+        m.seq = evUp.fCnt;
+        m.acks = sessionId;
+        m.rssiFwd = 0; m.snrFwd = 0; m.rssiRev = 0; m.snrRev = 0;
+        m.wpLabel = -1;
+        m.gotAck = false;
+        m.lat = lat; m.lon = lon;
+        bufferPush(m);
+      }
+#endif
     }
+
+#ifdef MAP_TELEMETRY
+    telemetryEnsureWifi();
+    if (telemetryWifiUp() && telemetryCanFlush() && bufferCount() > 0) {
+      static Measurement batch[CFG_MAP_BULK_MAX_POINTS];
+      uint32_t n = bufferPeek(batch, CFG_MAP_BULK_MAX_POINTS);
+      uint32_t sent = telemetryBulkFlush(batch, n);
+      if (sent > 0) bufferPopFront(sent);   // só remove o que foi gravado
+    }
+    {
+      AppStateGuard guard;
+      bool changed = g_state.wifiUp != telemetryWifiUp() ||
+                     g_state.tsPostCount != telemetryPostCount() ||
+                     g_state.bufCount != bufferCount();
+      g_state.tsEnabled    = true;
+      g_state.wifiUp       = telemetryWifiUp();
+      g_state.tsLastStatus = (uint8_t)telemetryLastStatus();
+      g_state.tsPostCount  = telemetryPostCount();
+      g_state.bufCount     = bufferCount();
+      if (changed) g_state.dirty = true;
+    }
+#endif
     vTaskDelay(pdMS_TO_TICKS(1000));
   }
 }

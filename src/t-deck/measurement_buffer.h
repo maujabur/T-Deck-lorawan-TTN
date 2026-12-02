@@ -27,6 +27,14 @@ struct Measurement {
                        // vira o indicador de "sem sinal" para a web.
   double   lat;        // latitude
   double   lon;        // longitude
+
+  // Tipo da linha:
+  //   0 = range test (campos acima como descritos)
+  //   1 = mapa LoRaWAN (env t-deck-algar-wifi): um uplink ENVIADO pela rede
+  //       da operadora. seq = fCnt do uplink, acks = id da sessão (DevNonce do
+  //       join), RSSI/SNR vazios (o aparelho não sabe se o uplink chegou;
+  //       isso se cruza com o portal da operadora pelo horário + fCnt).
+  uint8_t  kind = 0;
 };
 
 // Inicializa o buffer na PSRAM. Retorna true se conseguiu alocar.

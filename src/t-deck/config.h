@@ -121,6 +121,10 @@
 // Porta LoRaWAN dos uplinks de mapeamento.
 #define CFG_MAP_FPORT                  2
 
+// env t-deck-algar-wifi: máximo de pontos por bulk ao ThingSpeak. Menor que o
+// do range test (o mapa gera ~1 ponto a cada 30 s) para economizar RAM.
+#define CFG_MAP_BULK_MAX_POINTS        120
+
 // ============================================================
 // Observações
 // ============================================================

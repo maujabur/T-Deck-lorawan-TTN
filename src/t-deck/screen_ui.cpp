@@ -373,6 +373,14 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
       tft.printf("Mapa: %u up  %u falhas  ult %us %s",
                  s.mapUpOk, s.mapUpFail, ago, s.mapLastFix ? "GPS" : "s/GPS");
     }
+#ifdef MAP_TELEMETRY
+    // Registro local -> ThingSpeak: WiFi, gravados e pendentes no buffer.
+    tft.setCursor(10, 121);
+    tft.setTextColor(s.wifiUp ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);
+    tft.printf("WiFi %s  TS %u gravados  buffer %u%s",
+               s.wifiUp ? "ok" : "--", s.tsPostCount, s.bufCount,
+               s.tsLastStatus == 2 ? "  ERRO" : "");
+#endif
   } else
 #endif
   tft.printf("Tentativas: %u   Ultimo cod: %d", s.joinAttempts, s.lastRadioCode);

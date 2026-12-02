@@ -89,8 +89,15 @@ Compilar e enviar com `pio run -e <env> -t upload`.
 | `t-deck-rangetest-wifi` | T-Deck  | Range test + telemetria WiFi para o ThingSpeak |
 | `t-deck-kbtest`         | T-Deck  | Teste do teclado I2C + trackball (serial/tela) |
 | `heltec-gw`             | Heltec  | Receptor LoRa: responde ACK aos PINGs do T-Deck |
-| `t-deck-algar`          | T-Deck  | Igual ao `t-deck`, mas com as credenciais da **Algar** (`NETWORK_ALGAR`) |
-| `heltec-algar`          | Heltec  | Nó LoRaWAN na **Algar** (esqueleto: só join OTAA por enquanto) |
+| `t-deck-algar`          | T-Deck  | Join na **Algar** + uplinks de mapeamento com GPS (porta 2, SF12) |
+| `t-deck-algar-wifi`     | T-Deck  | Igual ao `t-deck-algar` + registra cada uplink enviado no ThingSpeak (`MAP_TELEMETRY`) |
+| `heltec-algar`          | Heltec  | Nó LoRaWAN na **Algar**: join, uplink a cada 15 min, botão, bateria, OLED |
+
+**Mapa de cobertura (Algar):** o portal registra cada uplink recebido com
+RSSI/SNR por gateway. `python3 tools/portal_map.py tmp/eventos.txt` lê os
+eventos copiados de "Dados em tempo real" e gera CSV + mapa HTML. Com o
+`t-deck-algar-wifi`, o ThingSpeak guarda também os uplinks que **não**
+chegaram (fCnt que falta no portal = ponto sem cobertura).
 
 Os scanners (`t-deck` e `t-deck-algar`) alternam FSB2↔FSB1 enquanto
 `*_SUBBAND = 0`; com sub-banda fixa (1..8) não alternam.
@@ -140,6 +147,12 @@ O T-Deck posta via HTTP (hotspot do celular). Campos usados:
 | field7 | waypoint: rótulo da marca |
 | field8 | waypoint: contador de marcas |
 | latitude / longitude | posição (quando há fix GPS) |
+
+No `t-deck-algar-wifi` as linhas do **mapa LoRaWAN** usam outro significado,
+marcadas por `field8 = 1`: `field5` = fCnt do uplink, `field6` = sessão
+(DevNonce do join), latitude/longitude do GPS e field1–4 vazios. Para não
+misturar com o range test, defina `THINGSPEAK_MAP_*` no `secrets.h` (canal
+próprio).
 
 > **Atenção:** crie os campos 5–8 nas *Channel Settings* do ThingSpeak,
 > senão o POST é aceito mas esses valores são descartados.
