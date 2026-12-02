@@ -36,8 +36,10 @@
 #define LORA_RAW_TEST 1
 #include "lora_test_params.h"   // parâmetros de rádio compartilhados c/ Heltec
 #endif
+#if defined(TEST_LORA_RANGE) || defined(NETWORK_ALGAR)
+#include "config.h"             // parâmetros configuráveis (intervalos, buffer, mapa)
+#endif
 #ifdef TEST_LORA_RANGE
-#include "config.h"             // parâmetros configuráveis (intervalos, buffer)
 #include "range_proto.h"        // protocolo PING/ACK
 #include "measurement_buffer.h" // buffer circular na PSRAM
 #endif
@@ -86,6 +88,115 @@ static void publishPhase(LoRaWANPhase phase, uint8_t subBand,
   g_state.joinAttempts  = attempts;
   g_state.dirty         = true;
 }
+
+#ifdef NETWORK_ALGAR
+// ============================================================
+// Mapeamento de cobertura: uplinks com a posição do GPS
+// ============================================================
+// Payload v1 (12 bytes, big-endian), porta CFG_MAP_FPORT:
+//   [0]     flags: bit0 = posição GPS atual; bits 4-7 = versão (1)
+//   [1..4]  latitude  * 1e6 (int32; 0 sem GPS)
+//   [5..8]  longitude * 1e6 (int32; 0 sem GPS)
+//   [9..10] bateria em mV (uint16)
+//   [11]    satélites (uint8)
+// O contador de quadros (counter_up no portal) numera os uplinks: um número
+// faltando no portal = uplink enviado e não recebido (sem cobertura).
+static void putI32(uint8_t* p, int32_t v) {
+  p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16);
+  p[2] = (uint8_t)(v >> 8);  p[3] = (uint8_t)v;
+}
+
+// Distância aproximada em metros (equiretangular; ótima para centenas de m).
+static double distM(double lat1, double lon1, double lat2, double lon2) {
+  const double R = 6371000.0, d2r = M_PI / 180.0;
+  double x = (lon2 - lon1) * d2r * cos((lat1 + lat2) * 0.5 * d2r);
+  double y = (lat2 - lat1) * d2r;
+  return sqrt(x * x + y * y) * R;
+}
+
+[[noreturn]] static void mapperLoop() {
+  {
+    SpiBusGuard busGuard;
+    node->setADR(false);
+    int16_t st = node->setDatarate(CFG_MAP_DR);
+    Serial.printf("[MAP] ADR off, DR%u (st=%d)\n", CFG_MAP_DR, st);
+  }
+
+  uint32_t lastSentMs = 0;
+  bool     sentAny    = false;
+  bool     havePos    = false;
+  double   lastLat = 0, lastLon = 0;
+
+  for (;;) {
+    bool fix; uint32_t age, sats; double lat, lon; float batt;
+    {
+      AppStateGuard guard;
+      fix  = g_state.gpsFix;     age = g_state.gpsAgeMs;  sats = g_state.satellites;
+      lat  = g_state.latitude;   lon = g_state.longitude; batt = g_state.battVolts;
+    }
+    bool fresh = fix && age < CFG_MAP_GPS_MAX_AGE_MS;
+    uint32_t now   = millis();
+    uint32_t since = sentAny ? (now - lastSentMs) : UINT32_MAX;
+
+    bool due;
+    if (fresh) {
+      double moved = havePos ? distM(lastLat, lastLon, lat, lon) : 1e9;
+      due = (since >= CFG_MAP_MIN_INTERVAL_MS && moved >= CFG_MAP_MIN_DIST_M) ||
+            since >= CFG_MAP_IDLE_INTERVAL_MS;
+    } else {
+      due = since >= CFG_MAP_NOFIX_INTERVAL_MS;
+    }
+
+    if (due) {
+      uint8_t up[12];
+      up[0] = (uint8_t)((1 << 4) | (fresh ? 0x01 : 0x00));
+      putI32(&up[1], fresh ? (int32_t)lround(lat * 1e6) : 0);
+      putI32(&up[5], fresh ? (int32_t)lround(lon * 1e6) : 0);
+      uint16_t mv = (batt > 0.0f) ? (uint16_t)lroundf(batt * 1000.0f) : 0;
+      up[9]  = (uint8_t)(mv >> 8); up[10] = (uint8_t)mv;
+      up[11] = (uint8_t)(sats > 255 ? 255 : sats);
+
+      uint8_t down[64]; size_t downLen = 0;
+      LoRaWANEvent_t evUp, evDown;
+      int16_t st;
+      {
+        // Bloqueante (TX + janelas RX1/RX2, alguns segundos); a tela congela
+        // durante o envio porque divide o barramento SPI com o rádio.
+        SpiBusGuard busGuard;
+        digitalWrite(BOARD_TFT_CS,    HIGH);
+        digitalWrite(BOARD_SDCARD_CS, HIGH);
+        st = node->sendReceive(up, sizeof(up), CFG_MAP_FPORT, down, &downLen,
+                               false, &evUp, &evDown);
+      }
+      bool ok = (st == RADIOLIB_ERR_NONE || st == RADIOLIB_LORAWAN_NO_DOWNLINK);
+      lastSentMs = millis();
+      sentAny = true;
+      if (fresh) { lastLat = lat; lastLon = lon; havePos = true; }
+
+      if (ok) {
+        Serial.printf("[MAP] Uplink fCnt=%lu DR%u %.1f MHz %s lat=%.6f lon=%.6f sats=%u bat=%u mV\n",
+                      (unsigned long)evUp.fCnt, evUp.datarate, evUp.freq,
+                      fresh ? "GPS" : "SEM-GPS", fresh ? lat : 0.0, fresh ? lon : 0.0,
+                      (unsigned)sats, mv);
+        if (st == RADIOLIB_ERR_NONE) {
+          Serial.printf("[MAP] Downlink porta %u, %u bytes\n", evDown.fPort, (unsigned)downLen);
+        }
+      } else {
+        Serial.printf("[MAP] Uplink falhou (cod %d)\n", st);
+      }
+      {
+        AppStateGuard guard;
+        if (ok) g_state.mapUpOk++; else g_state.mapUpFail++;
+        g_state.mapLastCode = st;
+        g_state.mapLastMs   = lastSentMs;
+        g_state.mapLastFix  = fresh;
+        g_state.dirty       = true;
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(1000));
+  }
+}
+#endif // NETWORK_ALGAR
 
 int16_t loraInit() {
   // Cria o Module usando a MESMA instância SPI (HSPI) do display.
@@ -360,8 +471,10 @@ void loraTask(void* pvParameters) {
       Serial.println("[LoRaWAN] Conectado na rede " NET_NAME "!");
       publishPhase(LoRaWANPhase::JOINED, subBand, joinState, attempts);
 
-      // Sucesso: a Task dorme indefinidamente de forma cooperativa.
-      // (Aqui você pode trocar por um loop de uplink periódico.)
+#ifdef NETWORK_ALGAR
+      mapperLoop();   // uplinks de mapeamento; não retorna
+#endif
+      // Sucesso (TTN): a Task dorme indefinidamente de forma cooperativa.
       for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
       }

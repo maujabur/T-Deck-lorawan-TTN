@@ -31,12 +31,20 @@ struct AppState {
   uint32_t satellites    = 0;
   uint32_t gpsCharsSeen  = 0;       // diagnóstico: bytes NMEA recebidos
   time_t   gpsEpoch      = 0;       // horário UTC do GPS (0 = sem data/hora válida)
+  uint32_t gpsAgeMs      = UINT32_MAX; // idade da posição (ms); MAX = nunca teve
 
   // ---- Scanner LoRaWAN ----
   LoRaWANPhase phase     = LoRaWANPhase::BOOT;
   uint8_t  subBand       = 2;       // FSB atual (1 ou 2) na região AU915
   int16_t  lastRadioCode = 0;       // último código de retorno do RadioLib
   uint32_t joinAttempts  = 0;
+
+  // ---- Mapeamento de cobertura (uplinks LoRaWAN, modo NETWORK_ALGAR) ----
+  uint32_t mapUpOk       = 0;       // uplinks enviados com sucesso
+  uint32_t mapUpFail     = 0;       // uplinks que falharam no envio
+  int16_t  mapLastCode   = 0;       // código do último uplink
+  uint32_t mapLastMs     = 0;       // millis() do último uplink (0 = nenhum)
+  bool     mapLastFix    = false;   // o último uplink levava posição GPS?
 
   // ---- Bateria ----
   float    battVolts     = 0.0f;    // tensão da bateria em Volts

@@ -92,9 +92,40 @@
 #define CFG_BUFFER_CAPACITY            10000
 
 // ============================================================
+// MAPEAMENTO DE COBERTURA LoRaWAN (env t-deck-algar)
+// ============================================================
+// Depois do join, o T-Deck manda uplinks com a posição do GPS. O portal da
+// operadora registra cada uplink recebido com RSSI/SNR por gateway; cruzando
+// com a posição do payload, sai o mapa. Uplink que não aparece no portal =
+// ponto sem cobertura (o contador do payload mostra as lacunas).
+//
+// Cadência (cada uplink consome cota do plano):
+//   - COM GPS: envia se passou CFG_MAP_MIN_INTERVAL_MS E andou pelo menos
+//     CFG_MAP_MIN_DIST_M desde o último envio; parado, só a cada
+//     CFG_MAP_IDLE_INTERVAL_MS. Carro a 50 km/h -> 1 uplink a cada 30 s.
+//   - SEM GPS: só um "sinal de vida" a cada CFG_MAP_NOFIX_INTERVAL_MS (valida
+//     o enlace na bancada sem gastar cota).
+#define CFG_MAP_MIN_INTERVAL_MS        30000UL
+#define CFG_MAP_MIN_DIST_M             100.0
+#define CFG_MAP_IDLE_INTERVAL_MS       (5UL * 60UL * 1000UL)
+#define CFG_MAP_NOFIX_INTERVAL_MS      (10UL * 60UL * 1000UL)
+
+// Posição mais velha que isto (ms) conta como "sem GPS".
+#define CFG_MAP_GPS_MAX_AGE_MS         5000UL
+
+// Datarate FIXO dos uplinks de mapeamento, com ADR desligado: o ADR atrapalha
+// num aparelho em movimento, e uma taxa fixa deixa os pontos comparáveis.
+// AU915: DR0 = SF12 (maior alcance, ~1.5 s no ar), DR2 = SF10, DR5 = SF7.
+#define CFG_MAP_DR                     0
+
+// Porta LoRaWAN dos uplinks de mapeamento.
+#define CFG_MAP_FPORT                  2
+
+// ============================================================
 // Observações
 // ============================================================
 // - Só medições COM horário de GPS válido entram no buffer (precisam de
 //   timestamp absoluto para o bulk-update). Sem fix, a medição ainda conta
 //   em seq/acks, mas não é enviada ao mapa.
-// - Tudo isto só vale nos modos de range test (TEST_LORA_RANGE).
+// - Range test, telemetria e buffer só valem nos modos TEST_LORA_RANGE;
+//   o mapeamento LoRaWAN só no env t-deck-algar (NETWORK_ALGAR).

@@ -362,6 +362,19 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
   tft.setTextSize(1);
   tft.setTextColor(TFT_DARKGREY, TFT_BLACK);
   tft.setCursor(10, 112);
+#ifdef NETWORK_ALGAR
+  if (s.phase == LoRaWANPhase::JOINED) {
+    // Mapeamento: uplinks enviados, idade do último e se levava GPS.
+    tft.setTextColor(s.mapUpFail ? TFT_YELLOW : TFT_WHITE, TFT_BLACK);
+    if (s.mapLastMs == 0) {
+      tft.printf("Mapa: aguardando 1o uplink");
+    } else {
+      uint32_t ago = (millis() - s.mapLastMs) / 1000;
+      tft.printf("Mapa: %u up  %u falhas  ult %us %s",
+                 s.mapUpOk, s.mapUpFail, ago, s.mapLastFix ? "GPS" : "s/GPS");
+    }
+  } else
+#endif
   tft.printf("Tentativas: %u   Ultimo cod: %d", s.joinAttempts, s.lastRadioCode);
 
   // Linha divisoria

@@ -108,6 +108,10 @@ void gpsTask(void* pvParameters) {
       g_state.satellites   = sats;
       g_state.gpsCharsSeen = chars;
       g_state.gpsEpoch     = epoch;   // 0 se ainda sem data/hora válida
+      // Idade da última posição: o TinyGPS++ mantém isValid() true depois de
+      // perder o sinal (túnel, garagem), então quem precisa de posição
+      // ATUAL (mapeamento) confere isto.
+      g_state.gpsAgeMs     = fix ? gps.location.age() : UINT32_MAX;
 
       if (changed) {
         g_state.dirty = true;
