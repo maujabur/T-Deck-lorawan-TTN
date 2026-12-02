@@ -28,6 +28,15 @@ float powerReadBattery();
 // divisor). Útil para calibrar e descobrir se o pino/controle estão certos.
 float powerReadBatteryRawMv();
 
+// Proteção de descarga profunda (regras em heltec_config.h). Só considera
+// leituras plausíveis (> 0.1 V): sem célula / só USB o ADC vem ~0.
+// Chamar a cada leitura periódica: retorna true quando a tensão ficou abaixo
+// de HCFG_VBAT_SLEEP_V por HCFG_VBAT_LOW_COUNT leituras seguidas.
+bool powerBatteryLowConfirmed(float volts);
+// Ao ligar/acordar: true se a bateria ainda está abaixo de HCFG_VBAT_WAKE_V
+// (histerese) e a placa deve voltar a dormir.
+bool powerBatteryTooLowToWake(float volts);
+
 // Entra em DEEP SLEEP. O rádio e o OLED devem ser desligados antes de chamar.
 // Configura o GPIO0 como fonte de wake (nível baixo = botão pressionado):
 // ao pressionar o botão novamente, a placa REINICIA (boot limpo) e volta a

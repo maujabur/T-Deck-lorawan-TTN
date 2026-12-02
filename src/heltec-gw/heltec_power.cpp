@@ -71,6 +71,21 @@ float powerReadBattery() {
   return (powerReadBatteryRawMv() * HCFG_VBAT_FACTOR) / 1000.0f;  // Volts
 }
 
+bool powerBatteryLowConfirmed(float v) {
+  if (HCFG_VBAT_SLEEP_V <= 0.0f) return false;     // proteção desativada
+  static uint8_t lowCount = 0;
+  if (v > 0.1f && v < HCFG_VBAT_SLEEP_V) {
+    if (lowCount < 255) lowCount++;
+    return lowCount >= HCFG_VBAT_LOW_COUNT;
+  }
+  lowCount = 0;                                     // recuperou: zera a contagem
+  return false;
+}
+
+bool powerBatteryTooLowToWake(float v) {
+  return HCFG_VBAT_SLEEP_V > 0.0f && v > 0.1f && v < HCFG_VBAT_WAKE_V;
+}
+
 void powerDeepSleep() {
   // Desliga o trilho de periféricos (OLED etc) para o sleep ser "ultra
   // econômico". Vext ativo em LOW -> HIGH desliga.
