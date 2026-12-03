@@ -181,12 +181,18 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
       uint8_t down[64]; size_t downLen = 0;
       LoRaWANEvent_t evUp, evDown;
       int16_t st;
-      // LinkCheck só em uplinks com GPS (o resultado precisa de posição para
-      // valer no mapa): o 1º e depois 1 a cada CFG_MAP_LINKCHECK_EVERY.
+      // LinkCheck. Com GPS: o 1º e depois 1 a cada CFG_MAP_LINKCHECK_EVERY
+      // (vale para o mapa). Sem GPS: em todo sinal de vida, se
+      // CFG_MAP_LINKCHECK_NOFIX (não entra no mapa, mas a tela mostra o sinal
+      // da Algar onde o aparelho estiver, ex.: ponto de instalação).
       bool askLc = false;
-      if (CFG_MAP_LINKCHECK_EVERY > 0 && fresh) {
-        askLc = (lcCounter % CFG_MAP_LINKCHECK_EVERY) == 0;
-        lcCounter++;
+      if (CFG_MAP_LINKCHECK_EVERY > 0) {
+        if (fresh) {
+          askLc = (lcCounter % CFG_MAP_LINKCHECK_EVERY) == 0;
+          lcCounter++;
+        } else {
+          askLc = CFG_MAP_LINKCHECK_NOFIX;
+        }
       }
       bool lcOk = false; uint8_t lcMargin = 0, lcGw = 0;
       float dlRssi = 0, dlSnr = 0;

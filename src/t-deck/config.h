@@ -129,6 +129,12 @@
 // uplinks). 0 desliga. Com 5 e 1 uplink a cada 30 s: ~24 downlinks/hora.
 #define CFG_MAP_LINKCHECK_EVERY        5
 
+// Pede LinkCheck também nos sinais de vida SEM GPS (a cada
+// CFG_MAP_NOFIX_INTERVAL_MS). Não entra no mapa (sem posição), mas a tela
+// mostra o sinal da Algar onde o T-Deck estiver: útil como instrumento para
+// escolher onde instalar os nós. Custa 1 downlink por sinal de vida. 0 desliga.
+#define CFG_MAP_LINKCHECK_NOFIX        1
+
 // env t-deck-algar-wifi: máximo de pontos por bulk ao ThingSpeak. Menor que o
 // do range test (o mapa gera ~1 ponto a cada 30 s) para economizar RAM.
 #define CFG_MAP_BULK_MAX_POINTS        120
