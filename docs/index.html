@@ -152,6 +152,7 @@
       <div><span style="background:#f1c40f"></span> médio (-70 a -100)</div>
       <div><span style="background:#e74c3c"></span> fraco (&lt; -100)</div>
       <div><span style="background:#555"></span> sem sinal (sem ACK)</div>
+      <div><span style="background:#8e44ad"></span> uplink LoRaWAN enviado (recepção: ver portal)</div>
       <div style="margin-top:4px;"><span style="background:#2b6cb0;border-radius:50%"></span> waypoint</div>
     </div>
   </div>
@@ -383,11 +384,24 @@
       if (!didInitialFit) { fitAll(); didInitialFit = true; }
     }
 
+    // Linha gravada pelo env t-deck-algar-wifi (mapa LoRaWAN): field8 = 1.
+    // Requer o Field 8 habilitado no canal (senão o ThingSpeak descarta).
+    function isLoraMap(f) {
+      return f.field8 != null && String(f.field8) === '1';
+    }
+
     function popupFor(f) {
       const label = f.field7;
       const lp = localParts(f.created_at);
       const head = `<b>entry ${f.entry_id}</b><br>${lp.date} ${lp.time} (GMT${TZ_OFFSET_HOURS})<br>`;
       const hasSignal = (f.field1 != null && f.field1 !== '');
+      // Linha do mapa LoRaWAN (t-deck-algar-wifi): o aparelho só registra que
+      // ENVIOU; se chegou, e com que sinal, está no portal da operadora.
+      if (isLoraMap(f)) {
+        return head + `<b style="color:#8e44ad">UPLINK LoRaWAN ENVIADO</b><br>` +
+          `fCnt: ${f.field5 ?? '-'} · sessão: ${f.field6 ?? '-'}<br>` +
+          `<span style="color:var(--muted)">Recepção/sinal: ver o portal (tools/portal_map.py)</span>`;
+      }
       // Ponto sem sinal (sem ACK): não há RSSI/SNR para mostrar.
       if (!hasSignal) {
         return head + `<b style="color:#e74c3c">SEM SINAL (sem ACK)</b><br>seq: ${f.field5 ?? '-'}` +
@@ -422,7 +436,13 @@
         // pontos, então field1 vazio/null identifica a ausência de sinal.
         const hasSignal = (f.field1 != null && f.field1 !== '');
 
-        if (label != null) {
+        if (isLoraMap(f)) {
+          // Uplink LoRaWAN enviado: cor neutra própria (não é "sem sinal").
+          L.circleMarker([lat, lon], {
+            radius: isLast ? 7 : 5, color: darken('#8e44ad', 0.65), weight:1,
+            fillColor:'#8e44ad', fillOpacity: op, opacity: op
+          }).bindPopup(popupFor(f)).addTo(layer);
+        } else if (label != null) {
           // Waypoint: mantém a borda branca de propósito, para destacar.
           L.circleMarker([lat, lon], {
             radius: 9, color:'#fff', weight:2, fillColor:'#2b6cb0', fillOpacity:op
