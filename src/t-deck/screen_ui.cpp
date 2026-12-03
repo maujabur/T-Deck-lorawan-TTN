@@ -320,14 +320,17 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
   // fillScreen no sprite não zerava o buffer de forma confiável nesta versão).
   tft.fillRect(0, 0, tft.width(), tft.height(), TFT_BLACK);
 
-  // Cabeçalho
+  // Cabeçalho (24 caracteres em fonte 2 = 288 px, cabe nos 320 px).
   tft.setTextSize(2);
   tft.setTextColor(TFT_GREEN, TFT_BLACK);
   tft.setCursor(10, 8);
-  tft.println("=== T-DECK SCANNER ===");
+  tft.println("==== T-DECK SCANNER ====");
 
-  // Bateria (canto superior direito).
+  // Linha de rede (fonte pequena, à esquerda) + bateria (à direita).
   tft.setTextSize(1);
+  tft.setTextColor(TFT_WHITE, TFT_BLACK);
+  tft.setCursor(10, 28);
+  tft.printf("LoRaWAN AU915  FSB %u", s.subBand);
   char battBuf[24];
   uint16_t battCol;
   if (s.battCharging) {
@@ -346,20 +349,12 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
   tft.setCursor(tft.width() - bw - 6, 28);
   tft.print(battBuf);
 
-  // Bloco LoRaWAN
+  // Linha de destaque (fonte 2): sinal do último LinkCheck ou a fase.
   tft.setTextSize(2);
-  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  tft.setCursor(10, 44);
-  tft.print("LoRaWAN AU915");
-
-  tft.setCursor(10, 66);
-  tft.printf("Sub-banda: FSB %u", s.subBand);
-
-  tft.setCursor(10, 88);
+  tft.setCursor(10, 42);
 #ifdef NETWORK_ALGAR
   if (s.phase == LoRaWANPhase::JOINED && s.lcLastMs != 0) {
-    // Último LinkCheck em destaque: margem no melhor gateway e nº de gateways.
-    // Margem = dB acima do limite de demodulação (0 = no limite).
+    // Margem = dB acima do limite de demodulação no melhor gateway.
     if (s.lcLastOk) {
       uint16_t c = (s.lcMargin >= 15) ? TFT_GREEN
                  : (s.lcMargin >= 5)  ? TFT_YELLOW : TFT_RED;
@@ -376,24 +371,40 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
     tft.print(phaseText(s.phase));
   }
 
+  // Detalhes (fonte 1).
   tft.setTextSize(1);
-  tft.setTextColor(TFT_DARKGREY, TFT_BLACK);
-  tft.setCursor(10, 112);
 #ifdef NETWORK_ALGAR
   if (s.phase == LoRaWANPhase::JOINED) {
+    // LinkCheck: idade, contagem e o sinal da resposta (downlink, medido aqui).
+    tft.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    tft.setCursor(10, 64);
+    if (s.lcLastMs == 0) {
+      tft.printf("LinkCheck: aguardando 1o pedido");
+    } else {
+      uint32_t lcAgo = (millis() - s.lcLastMs) / 1000;
+      tft.printf("Ult. LinkCheck: ha %us   respondidos %u/%u",
+                 lcAgo, s.lcAnswered, s.lcAsked);
+      tft.setCursor(10, 76);
+      if (s.lcLastOk) {
+        tft.printf("Resposta da rede: %.0f dBm   SNR %.1f dB", s.lcDlRssi, s.lcDlSnr);
+      } else {
+        tft.printf("Resposta da rede: --");
+      }
+    }
+
     // Mapeamento: uplinks enviados, idade do último e se levava GPS.
+    tft.setCursor(10, 92);
     tft.setTextColor(s.mapUpFail ? TFT_YELLOW : TFT_WHITE, TFT_BLACK);
     if (s.mapLastMs == 0) {
       tft.printf("Mapa: aguardando 1o uplink");
     } else {
       uint32_t ago = (millis() - s.mapLastMs) / 1000;
-      tft.printf("Mapa: %u up  %u falhas  ult %us %s  LC %u/%u",
-                 s.mapUpOk, s.mapUpFail, ago, s.mapLastFix ? "GPS" : "s/GPS",
-                 s.lcAnswered, s.lcAsked);
+      tft.printf("Mapa: %u uplinks  %u falhas  ult ha %us %s",
+                 s.mapUpOk, s.mapUpFail, ago, s.mapLastFix ? "GPS" : "s/GPS");
     }
 #ifdef MAP_TELEMETRY
     // Registro local -> ThingSpeak: WiFi, gravados e pendentes no buffer.
-    tft.setCursor(10, 121);
+    tft.setCursor(10, 104);
     tft.setTextColor(s.wifiUp ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);
     tft.printf("WiFi %s  TS %u gravados  buffer %u%s",
                s.wifiUp ? "ok" : "--", s.tsPostCount, s.bufCount,
@@ -401,7 +412,11 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
 #endif
   } else
 #endif
-  tft.printf("Tentativas: %u   Ultimo cod: %d", s.joinAttempts, s.lastRadioCode);
+  {
+    tft.setTextColor(TFT_DARKGREY, TFT_BLACK);
+    tft.setCursor(10, 64);
+    tft.printf("Tentativas: %u   Ultimo cod: %d", s.joinAttempts, s.lastRadioCode);
+  }
 
   // Linha divisoria
   tft.drawFastHLine(0, 130, tft.width(), TFT_DARKGREY);
@@ -568,8 +583,9 @@ void uiTask(void* pvParameters) {
     }
     battTick = (battTick + 1) % 50;
 
-#ifdef TEST_LORA_RANGE
-    // No range test o contador "último ACK há Xs" precisa andar na tela
+#if defined(TEST_LORA_RANGE) || defined(NETWORK_ALGAR)
+    // No range test o contador "último ACK há Xs" (e no mapa Algar o "há Xs"
+    // do LinkCheck/uplink) precisa andar na tela
     // mesmo sem novos pacotes: força repaint ~1x/s (a cada 10 loops de 100ms).
     if ((battTick % 10) == 0) {
       AppStateGuard guard;
