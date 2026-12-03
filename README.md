@@ -168,6 +168,12 @@ próprio).
   é serializado por mutex.
 - **GPS:** RX=44 / TX=43 (TX/RX cruzados na solda desta placa). O primeiro
   fix (*cold start*) exige vários minutos a céu aberto, imóvel.
+- **RadioLib 7.8.1 (fixada):** a 6.6 cifrava os comandos MAC do uplink e lia
+  errado os do downlink em LoRaWAN 1.0 (a rede da Algar). Na 7.8.1 a tabela
+  AU915 vem sem LDRO em DR0/DR1, o que derruba uplinks SF12 com `-5`;
+  `src/common/lorawan_band.h` corrige isso (já corrigido na 8.0.0; remover ao
+  migrar). Depois do join os firmwares desligam o limite de 400 ms no ar do
+  AU915 (`setDwellTime(false)`), que não existe na rede LA915 da Everynet.
 - **Serial de debug:** no T-Deck via USB-CDC nativo; no Heltec V3.2 via UART0
   (ponte CP210x), por isso o Heltec usa `ARDUINO_USB_CDC_ON_BOOT=0`.
 

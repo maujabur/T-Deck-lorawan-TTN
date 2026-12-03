@@ -5,6 +5,7 @@
 #include "secrets.h"            // credenciais LoRaWAN (TTN ou Algar)
 #include <Preferences.h>        // antes do header abaixo (LDF do PlatformIO)
 #include "lorawan_nonces.h"     // DevNonce persistente na flash (NVS)
+#include "lorawan_band.h"       // AU915 com LDRO em DR0/DR1 (RadioLib 7.8.1)
 
 // Seleção da rede em tempo de build: NETWORK_ALGAR (env t-deck-algar) usa as
 // credenciais ALGAR_*; sem a flag, usa as da TTN (LORAWAN_*).
@@ -69,7 +70,7 @@ static void rebuildNode(uint8_t subBand) {
     delete node;
     node = nullptr;
   }
-  node = new LoRaWANNode(&radio, &AU915, subBand);
+  node = new LoRaWANNode(&radio, au915Band(), subBand);
 }
 
 // ---- Credenciais LoRaWAN (definidas em src/common/secrets.h, nao versionado) ----
@@ -118,6 +119,9 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
 [[noreturn]] static void mapperLoop() {
   {
     SpiBusGuard busGuard;
+    // RadioLib 7 aplica o limite de 400 ms no ar do AU915 a cada sessão; a
+    // rede Everynet (LA915) não tem esse limite, e SF12 passa de 1 s no ar.
+    node->setDwellTime(false);
     node->setADR(false);
     int16_t st = node->setDatarate(CFG_MAP_DR);
     Serial.printf("[MAP] ADR off, DR%u (st=%d)\n", CFG_MAP_DR, st);
@@ -205,14 +209,17 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
         if (askLc) node->sendMacCommandReq(RADIOLIB_LORAWAN_MAC_LINK_CHECK);
         st = node->sendReceive(up, sizeof(up), CFG_MAP_FPORT, down, &downLen,
                                false, &evUp, &evDown);
-        if (st == RADIOLIB_ERR_NONE) {
-          // Chegou downlink: o RSSI/SNR medidos aqui são da resposta da rede.
+        if (st > 0) {
+          // RadioLib 7: st > 0 = janela (1/2) em que chegou um downlink; o
+          // RSSI/SNR medidos aqui são da resposta da rede.
           dlRssi = radio.getRSSI();
           dlSnr  = radio.getSNR();
         }
         if (askLc) lcOk = (node->getMacLinkCheckAns(&lcMargin, &lcGw) == RADIOLIB_ERR_NONE);
       }
-      bool ok = (st == RADIOLIB_ERR_NONE || st == RADIOLIB_LORAWAN_NO_DOWNLINK);
+      // RadioLib 7: 0 = enviado sem downlink, > 0 = enviado e chegou downlink
+      // (nº da janela), < 0 = erro no envio.
+      bool ok = (st >= 0);
       if (askLc && ok) {
         if (lcOk) {
           Serial.printf("[MAP] LinkCheck: margem %u dB, %u gateway(s); resposta RSSI=%.0f SNR=%.1f\n",
@@ -239,8 +246,8 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
                       (unsigned long)evUp.fCnt, evUp.datarate, evUp.freq,
                       fresh ? "GPS" : "SEM-GPS", fresh ? lat : 0.0, fresh ? lon : 0.0,
                       (unsigned)sats, mv);
-        if (st == RADIOLIB_ERR_NONE) {
-          Serial.printf("[MAP] Downlink porta %u, %u bytes\n", evDown.fPort, (unsigned)downLen);
+        if (st > 0) {
+          Serial.printf("[MAP] Downlink (RX%d) porta %u, %u bytes\n", st, evDown.fPort, (unsigned)downLen);
         }
       } else {
         Serial.printf("[MAP] Uplink falhou (cod %d)\n", st);

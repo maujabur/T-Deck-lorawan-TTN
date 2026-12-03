@@ -31,6 +31,7 @@
 #include "secrets.h"
 #include <Preferences.h>      // antes do header abaixo (LDF do PlatformIO)
 #include "lorawan_nonces.h"   // DevNonce persistente na flash (NVS)
+#include "lorawan_band.h"       // AU915 com LDRO em DR0/DR1 (RadioLib 7.8.1)
 
 #if !defined(ALGAR_HELTEC_DEV_EUI) || !defined(ALGAR_HELTEC_APP_KEY) || \
     !defined(ALGAR_HELTEC_JOIN_EUI) || !defined(ALGAR_LORAWAN_SUBBAND)
@@ -125,7 +126,7 @@ static void drawScreen() {
     display.print("Up");
     snprintf(buf, sizeof(buf), "%u", upCount);
     displayPrintRight(71, buf);
-    if (lastUpCode != 0 && lastUpCode != RADIOLIB_LORAWAN_NO_DOWNLINK) {
+    if (lastUpCode < 0) {
       display.setCursor(0, 83);
       display.print("ErrUp");
       snprintf(buf, sizeof(buf), "%d", lastUpCode);
@@ -191,7 +192,7 @@ static void joinAttempt() {
   static uint8_t builtSubBand = 0;
   if (node == nullptr || builtSubBand != subBand) {
     delete node;
-    node = new LoRaWANNode(&radio, &AU915, subBand);
+    node = new LoRaWANNode(&radio, au915Band(), subBand);
     node->beginOTAA(joinEUI, devEUI, appKey, appKey);   // 1.0.x: nwkKey = appKey
     lwNoncesRestore(*node, devEUI);   // retoma o DevNonce de antes do reinício
     builtSubBand = subBand;
@@ -209,14 +210,17 @@ static void joinAttempt() {
     joinRssi = radio.getRSSI();
     joinSnr  = radio.getSNR();
     state = NodeState::JOINED;
+    // RadioLib 7 aplica o limite de 400 ms no ar do AU915 a cada sessão; a
+    // rede Everynet (LA915) não tem esse limite, e SF12 passa de 1 s no ar.
+    node->setDwellTime(false);
     nextUpMs = millis();   // primeiro uplink logo após o join (valida o caminho)
     Serial.printf("[Heltec-Algar] Conectado na rede Algar! "
                   "RSSI=%.1f dBm SNR=%.1f dB (%u ms)\n",
                   joinRssi, joinSnr, (unsigned)dt);
   } else {
-    // -1116 (NO_DOWNLINK): join request enviado, nenhum join accept recebido.
+    // -1116 (RADIOLIB_ERR_NO_JOIN_ACCEPT): join request enviado, sem join accept.
     Serial.printf("[Heltec-Algar] Sem join (cod %d%s) em %u ms\n", js,
-                  js == RADIOLIB_LORAWAN_NO_DOWNLINK ? " = sem join accept" : "",
+                  js == RADIOLIB_ERR_NO_JOIN_ACCEPT ? " = sem join accept" : "",
                   (unsigned)dt);
     if (!fixedSubBand) subBand = (subBand == 2) ? 1 : 2;
     state = NodeState::WAITING;
@@ -226,7 +230,7 @@ static void joinAttempt() {
 }
 
 // Envia um uplink não-confirmado e escuta RX1/RX2 (bloqueante, ~6-7 s).
-// Resultado -1116 (NO_DOWNLINK) é o NORMAL: uplink enviado, sem downlink.
+// Retorno 0 é o NORMAL: uplink enviado, sem downlink (RadioLib 7).
 static void sendUplink() {
   uint16_t mv = (battVolts > 0.0f) ? (uint16_t)lroundf(battVolts * 1000.0f) : 0;
   uint16_t cnt = upCount + 1;
@@ -240,11 +244,13 @@ static void sendUplink() {
   lastUpCode = st;
   nextUpMs = millis() + UPLINK_PERIOD_MS;
 
-  if (st == RADIOLIB_ERR_NONE || st == RADIOLIB_LORAWAN_NO_DOWNLINK) {
+  // RadioLib 7: 0 = enviado sem downlink, > 0 = enviado e chegou downlink
+  // (nº da janela), < 0 = erro no envio.
+  if (st >= 0) {
     upCount = cnt;
     Serial.printf("[Heltec-Algar] Uplink #%u enviado: fCnt=%lu DR%u %.1f MHz, bat=%u mV\n",
                   upCount, (unsigned long)evUp.fCnt, evUp.datarate, evUp.freq, mv);
-    if (st == RADIOLIB_ERR_NONE) {
+    if (st > 0) {
       // Downlink recebido (ex.: comando, ou só MAC commands com downLen = 0).
       joinRssi = radio.getRSSI();
       joinSnr  = radio.getSNR();
