@@ -23,7 +23,7 @@ pelo horário; os que não aparecem viram pontos "sem cobertura" no mapa e em
 
 Uso:
   python3 tools/portal_map.py tmp/portal_2026-12-02.txt
-  python3 tools/portal_map.py tmp/dados.txt --device 8189e056cf2fd5be
+  python3 tools/portal_map.py tmp/dados.txt --device <DevEUI>
   python3 tools/portal_map.py tmp/dados.txt --thingspeak tmp/feeds.json
 
 Só usa a biblioteca padrão do Python. O HTML carrega o Leaflet de um CDN,
