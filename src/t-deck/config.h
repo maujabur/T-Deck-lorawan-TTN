@@ -121,6 +121,14 @@
 // Porta LoRaWAN dos uplinks de mapeamento.
 #define CFG_MAP_FPORT                  2
 
+// LinkCheck: a cada N uplinks COM GPS (o 1º incluído), o T-Deck pede à rede
+// "como você me ouviu?". A resposta (um DOWNLINK) traz a margem em dB acima
+// do limite de demodulação no melhor gateway e quantos gateways ouviram; o
+// T-Deck mede ainda o RSSI/SNR da própria resposta. Aparece na tela e vai ao
+// ThingSpeak. Cada resposta gasta 1 downlink da cota (bem menor que a de
+// uplinks). 0 desliga. Com 5 e 1 uplink a cada 30 s: ~24 downlinks/hora.
+#define CFG_MAP_LINKCHECK_EVERY        5
+
 // env t-deck-algar-wifi: máximo de pontos por bulk ao ThingSpeak. Menor que o
 // do range test (o mapa gera ~1 ponto a cada 30 s) para economizar RAM.
 #define CFG_MAP_BULK_MAX_POINTS        120

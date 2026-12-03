@@ -125,6 +125,7 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
 
   uint32_t lastSentMs = 0;
   bool     sentAny    = false;
+  uint32_t lcCounter  = 0;   // uplinks com GPS desde o join (cadência do LinkCheck)
   bool     havePos    = false;
   double   lastLat = 0, lastLon = 0;
 
@@ -180,16 +181,49 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
       uint8_t down[64]; size_t downLen = 0;
       LoRaWANEvent_t evUp, evDown;
       int16_t st;
+      // LinkCheck só em uplinks com GPS (o resultado precisa de posição para
+      // valer no mapa): o 1º e depois 1 a cada CFG_MAP_LINKCHECK_EVERY.
+      bool askLc = false;
+      if (CFG_MAP_LINKCHECK_EVERY > 0 && fresh) {
+        askLc = (lcCounter % CFG_MAP_LINKCHECK_EVERY) == 0;
+        lcCounter++;
+      }
+      bool lcOk = false; uint8_t lcMargin = 0, lcGw = 0;
+      float dlRssi = 0, dlSnr = 0;
       {
         // Bloqueante (TX + janelas RX1/RX2, alguns segundos); a tela congela
         // durante o envio porque divide o barramento SPI com o rádio.
         SpiBusGuard busGuard;
         digitalWrite(BOARD_TFT_CS,    HIGH);
         digitalWrite(BOARD_SDCARD_CS, HIGH);
+        if (askLc) node->sendMacCommandReq(RADIOLIB_LORAWAN_MAC_LINK_CHECK);
         st = node->sendReceive(up, sizeof(up), CFG_MAP_FPORT, down, &downLen,
                                false, &evUp, &evDown);
+        if (st == RADIOLIB_ERR_NONE) {
+          // Chegou downlink: o RSSI/SNR medidos aqui são da resposta da rede.
+          dlRssi = radio.getRSSI();
+          dlSnr  = radio.getSNR();
+        }
+        if (askLc) lcOk = (node->getMacLinkCheckAns(&lcMargin, &lcGw) == RADIOLIB_ERR_NONE);
       }
       bool ok = (st == RADIOLIB_ERR_NONE || st == RADIOLIB_LORAWAN_NO_DOWNLINK);
+      if (askLc && ok) {
+        if (lcOk) {
+          Serial.printf("[MAP] LinkCheck: margem %u dB, %u gateway(s); resposta RSSI=%.0f SNR=%.1f\n",
+                        lcMargin, lcGw, dlRssi, dlSnr);
+        } else {
+          Serial.println("[MAP] LinkCheck: sem resposta (uplink nao ouvido ou resposta perdida)");
+        }
+        AppStateGuard guard;
+        g_state.lcAsked++;
+        if (lcOk) g_state.lcAnswered++;
+        g_state.lcLastOk = lcOk;
+        g_state.lcMargin = lcMargin;
+        g_state.lcGwCnt  = lcGw;
+        g_state.lcDlRssi = dlRssi;
+        g_state.lcDlSnr  = dlSnr;
+        g_state.lcLastMs = millis();
+      }
       lastSentMs = millis();
       sentAny = true;
       if (fresh) { lastLat = lat; lastLon = lon; havePos = true; }
@@ -226,6 +260,12 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
         m.wpLabel = -1;
         m.gotAck = false;
         m.lat = lat; m.lon = lon;
+        if (askLc) {
+          m.lcGw = lcOk ? (int8_t)(lcGw > 127 ? 127 : (lcGw ? lcGw : 1)) : 0;
+          m.lcMargin = lcMargin;
+          m.dlRssi = (int16_t)lroundf(dlRssi);
+          m.dlSnr = dlSnr;
+        }
         bufferPush(m);
       }
 #endif

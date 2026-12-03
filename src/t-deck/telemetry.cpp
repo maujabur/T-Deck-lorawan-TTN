@@ -133,8 +133,19 @@ uint32_t telemetryBulkFlush(const Measurement* items, uint32_t n) {
     body += isoUtc(m.ts);
     if (m.kind == 1) {
       // Mapa LoRaWAN: field5 = fCnt, field6 = sessão, field8 = 1 (marca o
-      // tipo da linha). field1..4 vazios: o aparelho não mede a recepção.
-      body += "\",\"field5\":" + String(m.seq);
+      // tipo da linha). Com LinkCheck: field1 = margem (dB), field2 = nº de
+      // gateways (0 = pediu e não veio resposta), field3/4 = RSSI/SNR da
+      // resposta. Sem LinkCheck neste uplink, field1..4 ficam vazios.
+      body += "\"";
+      if (m.lcGw > 0) {
+        body += ",\"field1\":" + String(m.lcMargin);
+        body += ",\"field2\":" + String(m.lcGw);
+        body += ",\"field3\":" + String(m.dlRssi);
+        body += ",\"field4\":" + String(m.dlSnr, 1);
+      } else if (m.lcGw == 0) {
+        body += ",\"field2\":0";
+      }
+      body += ",\"field5\":" + String(m.seq);
       body += ",\"field6\":"  + String(m.acks);
       body += ",\"field8\":1";
       body += ",\"latitude\":"  + String(m.lat, 6);

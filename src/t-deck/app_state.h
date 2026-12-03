@@ -45,6 +45,15 @@ struct AppState {
   int16_t  mapLastCode   = 0;       // código do último uplink
   uint32_t mapLastMs     = 0;       // millis() do último uplink (0 = nenhum)
   bool     mapLastFix    = false;   // o último uplink levava posição GPS?
+  // LinkCheck (último pedido)
+  uint32_t lcAsked       = 0;       // pedidos feitos
+  uint32_t lcAnswered    = 0;       // respostas recebidas
+  bool     lcLastOk      = false;   // o último pedido teve resposta?
+  uint8_t  lcMargin      = 0;       // margem (dB) no melhor gateway
+  uint8_t  lcGwCnt       = 0;       // gateways que ouviram
+  float    lcDlRssi      = 0.0f;    // RSSI da resposta (downlink), medido aqui
+  float    lcDlSnr       = 0.0f;    // SNR da resposta
+  uint32_t lcLastMs      = 0;       // millis() do último pedido (0 = nenhum)
 
   // ---- Bateria ----
   float    battVolts     = 0.0f;    // tensão da bateria em Volts

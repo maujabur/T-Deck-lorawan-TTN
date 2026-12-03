@@ -35,6 +35,13 @@ struct Measurement {
   //       join), RSSI/SNR vazios (o aparelho não sabe se o uplink chegou;
   //       isso se cruza com o portal da operadora pelo horário + fCnt).
   uint8_t  kind = 0;
+
+  // Só kind 1: resultado do LinkCheck pedido neste uplink.
+  //   lcGw = -1 não pedido | 0 pedido e sem resposta | >0 gateways que ouviram
+  int8_t   lcGw = -1;
+  uint8_t  lcMargin = 0;    // margem (dB) no melhor gateway
+  int16_t  dlRssi = 0;      // RSSI da resposta (downlink)
+  float    dlSnr = 0.0f;    // SNR da resposta
 };
 
 // Inicializa o buffer na PSRAM. Retorna true se conseguiu alocar.

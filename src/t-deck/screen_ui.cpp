@@ -356,8 +356,25 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
   tft.printf("Sub-banda: FSB %u", s.subBand);
 
   tft.setCursor(10, 88);
-  tft.setTextColor(phaseColor(s.phase), TFT_BLACK);
-  tft.print(phaseText(s.phase));
+#ifdef NETWORK_ALGAR
+  if (s.phase == LoRaWANPhase::JOINED && s.lcLastMs != 0) {
+    // Último LinkCheck em destaque: margem no melhor gateway e nº de gateways.
+    // Margem = dB acima do limite de demodulação (0 = no limite).
+    if (s.lcLastOk) {
+      uint16_t c = (s.lcMargin >= 15) ? TFT_GREEN
+                 : (s.lcMargin >= 5)  ? TFT_YELLOW : TFT_RED;
+      tft.setTextColor(c, TFT_BLACK);
+      tft.printf("Sinal: %u dB  %u GW", s.lcMargin, s.lcGwCnt);
+    } else {
+      tft.setTextColor(TFT_RED, TFT_BLACK);
+      tft.print("Sinal: SEM RESPOSTA");
+    }
+  } else
+#endif
+  {
+    tft.setTextColor(phaseColor(s.phase), TFT_BLACK);
+    tft.print(phaseText(s.phase));
+  }
 
   tft.setTextSize(1);
   tft.setTextColor(TFT_DARKGREY, TFT_BLACK);
@@ -370,8 +387,9 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
       tft.printf("Mapa: aguardando 1o uplink");
     } else {
       uint32_t ago = (millis() - s.mapLastMs) / 1000;
-      tft.printf("Mapa: %u up  %u falhas  ult %us %s",
-                 s.mapUpOk, s.mapUpFail, ago, s.mapLastFix ? "GPS" : "s/GPS");
+      tft.printf("Mapa: %u up  %u falhas  ult %us %s  LC %u/%u",
+                 s.mapUpOk, s.mapUpFail, ago, s.mapLastFix ? "GPS" : "s/GPS",
+                 s.lcAnswered, s.lcAsked);
     }
 #ifdef MAP_TELEMETRY
     // Registro local -> ThingSpeak: WiFi, gravados e pendentes no buffer.
