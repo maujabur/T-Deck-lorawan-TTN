@@ -112,6 +112,10 @@ void gpsTask(void* pvParameters) {
       // perder o sinal (túnel, garagem), então quem precisa de posição
       // ATUAL (mapeamento) confere isto.
       g_state.gpsAgeMs     = fix ? gps.location.age() : UINT32_MAX;
+      // Qualidade e velocidade: o mapeamento só considera "andou" com fix bom
+      // e velocidade real (parado, a posição oscila dezenas de metros).
+      g_state.gpsHdop      = gps.hdop.isValid() ? (float)gps.hdop.hdop() : 99.9f;
+      g_state.gpsSpeedKmh  = gps.speed.isValid() ? (float)gps.speed.kmph() : 0.0f;
 
       if (changed) {
         g_state.dirty = true;

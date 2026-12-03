@@ -110,6 +110,14 @@
 #define CFG_MAP_IDLE_INTERVAL_MS       (5UL * 60UL * 1000UL)
 #define CFG_MAP_NOFIX_INTERVAL_MS      (10UL * 60UL * 1000UL)
 
+// Filtro de movimento: a regra "andou CFG_MAP_MIN_DIST_M" só vale com fix de
+// qualidade (HDOP até CFG_MAP_MAX_HDOP) E velocidade do GPS de pelo menos
+// CFG_MAP_MIN_SPEED_KMH. Parado (ou GPS ruim), só o envio de
+// CFG_MAP_IDLE_INTERVAL_MS. Sem isto, a oscilação do GPS parado (dezenas de m
+// dentro de casa) disparava uplinks a cada 1-2 min.
+#define CFG_MAP_MAX_HDOP               2.5f
+#define CFG_MAP_MIN_SPEED_KMH          3.0f
+
 // Posição mais velha que isto (ms) conta como "sem GPS".
 #define CFG_MAP_GPS_MAX_AGE_MS         5000UL
 

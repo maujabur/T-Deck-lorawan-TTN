@@ -156,8 +156,10 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
 
   for (;;) {
     bool fix; uint32_t age, sats; double lat, lon; float batt; time_t epoch;
+    float hdop, speedKmh;
     {
       AppStateGuard guard;
+      hdop = g_state.gpsHdop; speedKmh = g_state.gpsSpeedKmh;
       fix  = g_state.gpsFix;     age = g_state.gpsAgeMs;  sats = g_state.satellites;
       lat  = g_state.latitude;   lon = g_state.longitude; batt = g_state.battVolts;
       epoch = g_state.gpsEpoch;
@@ -170,7 +172,10 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
     bool due;
     if (fresh) {
       double moved = havePos ? distM(lastLat, lastLon, lat, lon) : 1e9;
-      due = (since >= CFG_MAP_MIN_INTERVAL_MS && moved >= CFG_MAP_MIN_DIST_M) ||
+      // "Andando" só com fix bom E velocidade real: parado, a posição oscila
+      // dezenas de metros e geraria uplinks à toa.
+      bool moving = hdop <= CFG_MAP_MAX_HDOP && speedKmh >= CFG_MAP_MIN_SPEED_KMH;
+      due = (moving && since >= CFG_MAP_MIN_INTERVAL_MS && moved >= CFG_MAP_MIN_DIST_M) ||
             since >= CFG_MAP_IDLE_INTERVAL_MS;
     } else {
       due = since >= CFG_MAP_NOFIX_INTERVAL_MS;

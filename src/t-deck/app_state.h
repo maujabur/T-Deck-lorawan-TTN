@@ -32,6 +32,8 @@ struct AppState {
   uint32_t gpsCharsSeen  = 0;       // diagnóstico: bytes NMEA recebidos
   time_t   gpsEpoch      = 0;       // horário UTC do GPS (0 = sem data/hora válida)
   uint32_t gpsAgeMs      = UINT32_MAX; // idade da posição (ms); MAX = nunca teve
+  float    gpsHdop       = 99.9f;   // HDOP (precisão horizontal; menor = melhor)
+  float    gpsSpeedKmh   = 0.0f;    // velocidade do GPS (km/h)
 
   // ---- Scanner LoRaWAN ----
   LoRaWANPhase phase     = LoRaWANPhase::BOOT;

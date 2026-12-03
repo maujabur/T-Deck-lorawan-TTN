@@ -431,11 +431,15 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
     if (s.mapLastMs != 0) {
       uint32_t since = millis() - s.mapLastMs;
       bool gpsNow = s.gpsFix && s.gpsAgeMs < CFG_MAP_GPS_MAX_AGE_MS;
+      bool moving = gpsNow && s.gpsHdop <= CFG_MAP_MAX_HDOP &&
+                    s.gpsSpeedKmh >= CFG_MAP_MIN_SPEED_KMH;
       auto left = [&](uint32_t tgt) -> uint32_t {
         return since >= tgt ? 0 : (tgt - since + 999) / 1000;
       };
       if (!gpsNow) {
         tft.printf("Prox. uplink: em %us (sem GPS)", left(CFG_MAP_NOFIX_INTERVAL_MS));
+      } else if (!moving) {
+        tft.printf("Prox. uplink: em %us (parado)", left(CFG_MAP_IDLE_INTERVAL_MS));
       } else if (since < CFG_MAP_MIN_INTERVAL_MS) {
         tft.printf("Prox. uplink: em %us se andar %.0f m",
                    left(CFG_MAP_MIN_INTERVAL_MS), (double)CFG_MAP_MIN_DIST_M);
@@ -473,7 +477,8 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
   if (s.gpsFix) {
     tft.setTextColor(TFT_GREEN, TFT_BLACK);
     tft.setCursor(10, 166);
-    tft.printf("FIX OK  Sats: %u", s.satellites);
+    tft.printf("FIX OK  Sats: %u  HDOP %.1f  %.0f km/h",
+               s.satellites, s.gpsHdop, s.gpsSpeedKmh);
     tft.setTextColor(TFT_WHITE, TFT_BLACK);
     tft.setCursor(10, 182);
     tft.printf("Lat: %.6f", s.latitude);
