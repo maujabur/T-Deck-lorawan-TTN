@@ -228,6 +228,9 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
       // RadioLib 7: 0 = enviado sem downlink, > 0 = enviado e chegou downlink
       // (nº da janela), < 0 = erro no envio.
       bool ok = (st >= 0);
+      // RadioLib 7: evUp.fCnt já é o contador do PRÓXIMO uplink; o deste é
+      // getFCntUp() (= counter_up no portal).
+      uint32_t fCnt = node->getFCntUp();
       if (askLc && ok) {
         if (lcOk) {
           Serial.printf("[MAP] LinkCheck: margem %u dB, %u gateway(s); resposta RSSI=%.0f SNR=%.1f\n",
@@ -261,7 +264,7 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
 
       if (ok) {
         Serial.printf("[MAP] Uplink fCnt=%lu DR%u %.1f MHz %s lat=%.6f lon=%.6f sats=%u bat=%u mV\n",
-                      (unsigned long)evUp.fCnt, evUp.datarate, evUp.freq,
+                      (unsigned long)fCnt, evUp.datarate, evUp.freq,
                       fresh ? "GPS" : "SEM-GPS", fresh ? lat : 0.0, fresh ? lon : 0.0,
                       (unsigned)sats, mv);
         if (st > 0) {
@@ -285,7 +288,7 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
         Measurement m;
         m.kind = 1;
         m.ts = epoch;
-        m.seq = evUp.fCnt;
+        m.seq = fCnt;
         m.acks = sessionId;
         m.rssiFwd = 0; m.snrFwd = 0; m.rssiRev = 0; m.snrRev = 0;
         m.wpLabel = -1;
@@ -298,6 +301,11 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
           m.dlSnr = dlSnr;
         }
         bufferPush(m);
+        Serial.printf("[MAP] Registrado p/ ThingSpeak: fCnt=%lu (buffer %lu)\n",
+                      (unsigned long)fCnt, (unsigned long)bufferCount());
+      } else if (ok && fresh) {
+        Serial.printf("[MAP] NAO registrado fCnt=%lu: GPS sem data/hora (epoch=0)\n",
+                      (unsigned long)fCnt);
       }
 #endif
     }

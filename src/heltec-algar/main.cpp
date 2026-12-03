@@ -253,7 +253,7 @@ static void sendUplink() {
   if (st >= 0) {
     upCount = cnt;
     Serial.printf("[Heltec-Algar] Uplink #%u enviado: fCnt=%lu DR%u %.1f MHz, bat=%u mV\n",
-                  upCount, (unsigned long)evUp.fCnt, evUp.datarate, evUp.freq, mv);
+                  upCount, (unsigned long)node->getFCntUp(), evUp.datarate, evUp.freq, mv);
     if (st > 0) {
       // Downlink recebido (ex.: comando, ou só MAC commands com downLen = 0).
       joinRssi = radio.getRSSI();
