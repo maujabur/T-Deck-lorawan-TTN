@@ -54,6 +54,9 @@ struct AppState {
   float    lcDlRssi      = 0.0f;    // RSSI da resposta (downlink), medido aqui
   float    lcDlSnr       = 0.0f;    // SNR da resposta
   uint32_t lcLastMs      = 0;       // millis() do último pedido (0 = nenhum)
+  bool     lcHasRange    = false;   // já houve ao menos uma resposta na sessão?
+  uint8_t  lcBestMargin  = 0;       // melhor margem da sessão (dB)
+  uint8_t  lcWorstMargin = 0;       // pior margem da sessão (dB)
 
   // ---- Bateria ----
   float    battVolts     = 0.0f;    // tensão da bateria em Volts

@@ -232,7 +232,17 @@ static double distM(double lat1, double lon1, double lat2, double lon2) {
         }
         AppStateGuard guard;
         g_state.lcAsked++;
-        if (lcOk) g_state.lcAnswered++;
+        if (lcOk) {
+          g_state.lcAnswered++;
+          // Melhor/pior margem da sessão (resumo do trajeto).
+          if (!g_state.lcHasRange) {
+            g_state.lcBestMargin = g_state.lcWorstMargin = lcMargin;
+            g_state.lcHasRange = true;
+          } else {
+            if (lcMargin > g_state.lcBestMargin)  g_state.lcBestMargin  = lcMargin;
+            if (lcMargin < g_state.lcWorstMargin) g_state.lcWorstMargin = lcMargin;
+          }
+        }
         g_state.lcLastOk = lcOk;
         g_state.lcMargin = lcMargin;
         g_state.lcGwCnt  = lcGw;

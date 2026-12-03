@@ -84,9 +84,9 @@ static const char* phaseText(LoRaWANPhase p) {
 #else
     case LoRaWANPhase::JOINED:      return "CONECTADO NA TTN!";
 #endif
-    case LoRaWANPhase::SCANNING:    return "Transmitindo Join...";
-    case LoRaWANPhase::WAITING:     return "Sem resposta. Rotacionando...";
-    case LoRaWANPhase::RADIO_ERROR: return "ERRO: Radio nao achado!";
+    case LoRaWANPhase::SCANNING:    return "Enviando join...";
+    case LoRaWANPhase::WAITING:     return "Sem join. Repetindo";
+    case LoRaWANPhase::RADIO_ERROR: return "ERRO: sem radio";
     case LoRaWANPhase::BOOT:
     default:                        return "Iniciando hardware...";
   }
@@ -320,11 +320,21 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
   // fillScreen no sprite não zerava o buffer de forma confiável nesta versão).
   tft.fillRect(0, 0, tft.width(), tft.height(), TFT_BLACK);
 
-  // Cabeçalho (24 caracteres em fonte 2 = 288 px, cabe nos 320 px).
+  // Sem quebra automática: texto longo é cortado na borda em vez de
+  // "descer" por cima da linha de baixo.
+  tft.setTextWrap(false, false);
+
+  // Cabeçalho centralizado. Usa 4 '=' de cada lado se couber na largura
+  // útil do painel; senão, 3.
   tft.setTextSize(2);
   tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  tft.setCursor(10, 8);
-  tft.println("==== T-DECK SCANNER ====");
+  {
+    const char* hdr = "==== T-DECK SCANNER ====";
+    if (tft.textWidth(hdr) > tft.width() - 8) hdr = "=== T-DECK SCANNER ===";
+    int16_t hx = (tft.width() - tft.textWidth(hdr)) / 2;
+    tft.setCursor(hx < 0 ? 0 : hx, 8);
+    tft.print(hdr);
+  }
 
   // Linha de rede (fonte pequena, à esquerda) + bateria (à direita).
   tft.setTextSize(1);
@@ -392,8 +402,18 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
       }
     }
 
+    // Resumo do trajeto: melhor e pior margem desde o join.
+    tft.setCursor(10, 88);
+    tft.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    if (s.lcHasRange) {
+      tft.printf("Margem na sessao: melhor %u dB   pior %u dB",
+                 s.lcBestMargin, s.lcWorstMargin);
+    } else {
+      tft.printf("Margem na sessao: --");
+    }
+
     // Mapeamento: uplinks enviados, idade do último e se levava GPS.
-    tft.setCursor(10, 92);
+    tft.setCursor(10, 100);
     tft.setTextColor(s.mapUpFail ? TFT_YELLOW : TFT_WHITE, TFT_BLACK);
     if (s.mapLastMs == 0) {
       tft.printf("Mapa: aguardando 1o uplink");
@@ -402,9 +422,31 @@ static void drawScannerTo(Canvas& tft, const AppState& s) {
       tft.printf("Mapa: %u uplinks  %u falhas  ult ha %us %s",
                  s.mapUpOk, s.mapUpFail, ago, s.mapLastFix ? "GPS" : "s/GPS");
     }
+
+    // Próximo uplink, pelas mesmas regras do mapperLoop (config.h):
+    // com GPS sai quando passar o intervalo mínimo E andar CFG_MAP_MIN_DIST_M,
+    // ou, parado, ao fim de CFG_MAP_IDLE_INTERVAL_MS; sem GPS, no sinal de vida.
+    tft.setCursor(10, 112);
+    tft.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    if (s.mapLastMs != 0) {
+      uint32_t since = millis() - s.mapLastMs;
+      bool gpsNow = s.gpsFix && s.gpsAgeMs < CFG_MAP_GPS_MAX_AGE_MS;
+      auto left = [&](uint32_t tgt) -> uint32_t {
+        return since >= tgt ? 0 : (tgt - since + 999) / 1000;
+      };
+      if (!gpsNow) {
+        tft.printf("Prox. uplink: em %us (sem GPS)", left(CFG_MAP_NOFIX_INTERVAL_MS));
+      } else if (since < CFG_MAP_MIN_INTERVAL_MS) {
+        tft.printf("Prox. uplink: em %us se andar %.0f m",
+                   left(CFG_MAP_MIN_INTERVAL_MS), (double)CFG_MAP_MIN_DIST_M);
+      } else {
+        tft.printf("Prox. uplink: ao andar %.0f m (ou em %us)",
+                   (double)CFG_MAP_MIN_DIST_M, left(CFG_MAP_IDLE_INTERVAL_MS));
+      }
+    }
 #ifdef MAP_TELEMETRY
     // Registro local -> ThingSpeak: WiFi, gravados e pendentes no buffer.
-    tft.setCursor(10, 104);
+    tft.setCursor(10, 121);
     tft.setTextColor(s.wifiUp ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);
     tft.printf("WiFi %s  TS %u gravados  buffer %u%s",
                s.wifiUp ? "ok" : "--", s.tsPostCount, s.bufCount,
