@@ -71,6 +71,9 @@ static void rebuildNode(uint8_t subBand) {
     node = nullptr;
   }
   node = new LoRaWANNode(&radio, au915Band(), subBand);
+#ifdef CFG_LW_SCAN_GUARD_MS
+  node->scanGuard = CFG_LW_SCAN_GUARD_MS;   // janelas RX mais tolerantes (config.h)
+#endif
 }
 
 // ---- Credenciais LoRaWAN (definidas em src/common/secrets.h, nao versionado) ----

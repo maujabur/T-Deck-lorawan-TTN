@@ -135,6 +135,13 @@
 // escolher onde instalar os nós. Custa 1 downlink por sinal de vida. 0 desliga.
 #define CFG_MAP_LINKCHECK_NOFIX        1
 
+// Folga das janelas de recepção (ms) da RadioLib 7 (LoRaWANNode::scanGuard,
+// padrão 10). A janela abre scanGuard/2 antes do previsto e dura o mínimo
+// para captar o preâmbulo + scanGuard. Com 10 ms o T-Deck perdia a maioria
+// dos join accepts (o portal mostrava join_response para tentativas que
+// falharam aqui). Maior = mais tolerância de tempo, um pouco mais de consumo.
+#define CFG_LW_SCAN_GUARD_MS           40
+
 // env t-deck-algar-wifi: máximo de pontos por bulk ao ThingSpeak. Menor que o
 // do range test (o mapa gera ~1 ponto a cada 30 s) para economizar RAM.
 #define CFG_MAP_BULK_MAX_POINTS        120

@@ -42,6 +42,7 @@ static_assert(ALGAR_LORAWAN_SUBBAND >= 0 && ALGAR_LORAWAN_SUBBAND <= 8,
 
 static const uint32_t JOIN_RETRY_MS = 60000;   // espera entre tentativas de join
 static const uint32_t BAT_PERIOD_MS = 5000;    // leitura de bateria / redesenho
+static const RadioLibTime_t LW_SCAN_GUARD_MS = 40;  // folga das janelas RX
 
 // ---- Uplink ----
 // Cota do plano: até 4800 uplinks (período e escopo a confirmar com a Algar).
@@ -193,6 +194,9 @@ static void joinAttempt() {
   if (node == nullptr || builtSubBand != subBand) {
     delete node;
     node = new LoRaWANNode(&radio, au915Band(), subBand);
+    // Folga das janelas RX (padrão 10 ms): com 10 ms as placas perdiam a
+    // maioria dos join accepts. Ver CFG_LW_SCAN_GUARD_MS no config.h do T-Deck.
+    node->scanGuard = LW_SCAN_GUARD_MS;
     node->beginOTAA(joinEUI, devEUI, appKey, appKey);   // 1.0.x: nwkKey = appKey
     lwNoncesRestore(*node, devEUI);   // retoma o DevNonce de antes do reinício
     builtSubBand = subBand;
