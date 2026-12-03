@@ -14,6 +14,10 @@
 // ---- WiFi (hotspot do celular, sem captive portal) ----
 #define WIFI_SSID        "SEU_SSID_AQUI"
 #define WIFI_PASSWORD    "SUA_SENHA_AQUI"
+// Opcional: segunda rede (ex.: casa + hotspot). Sem conexão, o T-Deck alterna
+// entre as duas a cada CFG_WIFI_RETRY_MS.
+// #define WIFI_SSID_2      "OUTRO_SSID"
+// #define WIFI_PASSWORD_2  "OUTRA_SENHA"
 
 // ---- ThingSpeak ----
 // Write API Key do seu canal (Channel -> API Keys -> Write API Key).

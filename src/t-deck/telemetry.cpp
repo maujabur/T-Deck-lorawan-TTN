@@ -29,23 +29,45 @@ static uint32_t lastWifiTryMs = 0;
 uint32_t     telemetryPostCount()  { return postOkCount; }
 TsPostStatus telemetryLastStatus() { return lastStatus; }
 
-bool telemetryBegin() {
+// Redes WiFi aceitas: a principal e, opcionalmente, uma segunda
+// (WIFI_SSID_2/WIFI_PASSWORD_2 no secrets.h), ex.: casa + hotspot do celular.
+// Sem conexão, as tentativas alternam entre elas.
+struct WifiNet { const char* ssid; const char* pass; };
+static const WifiNet kNets[] = {
+  { WIFI_SSID, WIFI_PASSWORD },
+#if defined(WIFI_SSID_2) && defined(WIFI_PASSWORD_2)
+  { WIFI_SSID_2, WIFI_PASSWORD_2 },
+#endif
+};
+static const size_t kNumNets = sizeof(kNets) / sizeof(kNets[0]);
+static size_t netIdx = 0;   // rede da tentativa atual
+
+static void beginNet(size_t i) {
+  netIdx = i % kNumNets;
+  WiFi.disconnect();
   WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.begin(kNets[netIdx].ssid, kNets[netIdx].pass);
+  Serial.printf("[WiFi] Tentando \"%s\"...\n", kNets[netIdx].ssid);
+}
 
-  Serial.printf("[WiFi] Conectando a \"%s\"...\n", WIFI_SSID);
-  uint32_t until = millis() + CFG_WIFI_CONNECT_TIMEOUT_MS;
-  while (WiFi.status() != WL_CONNECTED && millis() < until) {
-    delay(250);
-    Serial.print(".");
-  }
-  Serial.println();
-
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("[WiFi] Conectado. IP: %s\n", WiFi.localIP().toString().c_str());
-    return true;
+bool telemetryBegin() {
+  // Divide o tempo de conexão inicial entre as redes.
+  const uint32_t perNet = CFG_WIFI_CONNECT_TIMEOUT_MS / kNumNets;
+  for (size_t i = 0; i < kNumNets; i++) {
+    beginNet(i);
+    uint32_t until = millis() + perNet;
+    while (WiFi.status() != WL_CONNECTED && millis() < until) {
+      delay(250);
+    }
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.printf("[WiFi] Conectado em \"%s\". IP: %s\n", kNets[netIdx].ssid,
+                    WiFi.localIP().toString().c_str());
+      lastWifiTryMs = millis();
+      return true;
+    }
   }
   Serial.println("[WiFi] Falhou (segue bufferizando).");
+  lastWifiTryMs = millis();
   return false;
 }
 
@@ -57,8 +79,7 @@ void telemetryForceReconnect() {
   Serial.println("[WiFi] Reconexao forcada pelo usuario.");
   WiFi.disconnect(true);        // derruba e esquece a sessão atual
   delay(50);
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  beginNet(netIdx);             // recomeça pela rede atual
   lastWifiTryMs = millis();
 }
 
@@ -66,14 +87,13 @@ void telemetryEnsureWifi() {
   if (WiFi.status() == WL_CONNECTED) return;   // tudo certo
 
   // Caiu: a cada CFG_WIFI_RETRY_MS refaz um WiFi.begin() de verdade (mais
-  // robusto que o reconnect() passivo, que não voltava após o AP sumir).
+  // robusto que o reconnect() passivo, que não voltava após o AP sumir),
+  // alternando entre as redes configuradas.
   uint32_t now = millis();
   if (now - lastWifiTryMs >= CFG_WIFI_RETRY_MS) {
     lastWifiTryMs = now;
     Serial.println("[WiFi] Sem conexao, tentando reconectar...");
-    WiFi.disconnect();
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    beginNet(netIdx + 1);
   }
 }
 
